@@ -1,0 +1,12 @@
+# IDs owned by lane L4-escrow (Milestone M4 Escrow and fees: domain/escrow and adapters/simledger).
+# FR-ESC-06 is exercised in M6 (PostCommitment use case); its Lock-then-Post ordering and Unlock compensation
+# are covered here only through the Lock/Unlock idempotency tests (D-55) it relies on.
+FR-COM-01
+FR-COM-10
+FR-ESC-01
+FR-ESC-02
+FR-ESC-03
+FR-ESC-04
+FR-ESC-05
+I3
+I7
