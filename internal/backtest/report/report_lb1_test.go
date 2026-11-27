@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,6 +42,15 @@ func table(sec string) [][]string {
 		rows = append(rows, cells)
 	}
 	return rows
+}
+
+func atoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatalf("%q is not an integer: %v", s, err)
+	}
+	return n
 }
 
 func isNegative(cell string) bool {
@@ -87,12 +97,11 @@ func TestFR_BL_15_Section1ShowsFeesBesideTheDiscountCostAndTheirSum(t *testing.T
 		if len(row) != 6 || (row[0] != "D facility" && row[0] != "D+coverage gated facility") {
 			continue
 		}
-		var disc, fees, incl int
-		if _, err := fmt.Sscan(row[2], &disc); err != nil {
-			continue
+		disc, err := strconv.Atoi(row[2])
+		if err != nil {
+			continue // n/a
 		}
-		fmt.Sscan(row[3], &fees)
-		fmt.Sscan(row[4], &incl)
+		fees, incl := atoi(t, row[3]), atoi(t, row[4])
 		if disc+fees != incl {
 			t.Errorf("row %v: discount cost %d + fees %d != cost including fees %d", row, disc, fees, incl)
 		}
@@ -235,9 +244,7 @@ func TestFR_BL_15_Section6HeadlineRowsAreConsistentWithTheirMarks(t *testing.T) 
 		if strings.Contains(row[col["Headline lltvBoost"]], "not achievable") {
 			continue
 		}
-		var cost, bonus int
-		fmt.Sscan(row[col["Borrower cost incl. fees (bp)"]], &cost)
-		fmt.Sscan(row[col["A's bonus (bp)"]], &bonus)
+		cost, bonus := atoi(t, row[col["Borrower cost incl. fees (bp)"]]), atoi(t, row[col["A's bonus (bp)"]])
 		if cost >= bonus || bonus == 0 {
 			t.Errorf("row %v: cost including fees %d is not below A's bonus %d", row, cost, bonus)
 		}
