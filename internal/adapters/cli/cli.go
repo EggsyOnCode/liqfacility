@@ -75,7 +75,7 @@ const (
 //	escrow withdraw --provider P --amount M
 //	escrow balance --provider P
 //	reconciliation report
-//	backtest run <scenario>
+//	backtest run <scenario> [-o FILE]
 //	bench run
 //
 // Mutating commands send Idempotency-Key from --idempotency-key, or a fresh
@@ -209,7 +209,7 @@ commands:
   escrow withdraw --provider P --amount M
   escrow balance --provider P
   reconciliation report
-  backtest run <scenario>
+  backtest run <scenario> [-o FILE]
   bench run
 
 environment: LIQCTL_SERVER, LIQCTL_API_KEY (flags win). Mutating commands accept --idempotency-key.

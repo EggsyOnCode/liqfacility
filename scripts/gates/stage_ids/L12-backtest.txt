@@ -1,0 +1,8 @@
+# Requirement IDs owned by lane L12-backtest (Milestone M7: the in-process backtest harness, facility only, strategy D).
+# FR-BT-01 (replay through the same application services with replay adapters and a driven clock) is specified by the TestFR_BT_01_ harness, Runner and liqctl wiring tests.
+# FR-BT-02 (declarative scenario files) is extended to real weekends: TestFR_BT_02_ builder, committed real/*.yaml and loader tests.
+# FR-BT-04 (byte-identical reports) is specified by the TestFR_BT_04_ twice-run, canonical writer, CLI -o and Makefile backtest-determinism tests.
+# FR-BT-03 (the full metric set with baselines A to C) is completed by the baselines lane; the facility-only metrics are specified here by TestFR_BT_03_ tests.
+FR-BT-01
+FR-BT-02
+FR-BT-04
