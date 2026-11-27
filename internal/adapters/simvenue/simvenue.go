@@ -159,6 +159,22 @@ func (v *Venue) PublishPhase(_ context.Context, asset shared.AssetID, phase shar
 // errCoverageUnimplemented is returned by PublishCoverage until the coverage lane lands (stage 6 freeze).
 var errCoverageUnimplemented = errors.New("simvenue: PublishCoverage unimplemented")
 
+// CoveragePublication is one PublishCoverage call as recorded by the venue.
+type CoveragePublication struct {
+	Asset      shared.AssetID
+	CoverageBP int64
+	ValidUntil time.Time
+	// At is the clock's Now when the coverage was published.
+	At time.Time
+}
+
+// CoverageOf is the coverage the venue reads for an asset now: the published value before its exclusive validUntil and
+// 0 from validUntil on and for an asset with no publication (fail safe, FR-COV-07). Unimplemented stub.
+func (v *Venue) CoverageOf(_ shared.AssetID) int64 { return -1 }
+
+// CoveragePublications returns a copy of the PublishCoverage log in call order. Unimplemented stub.
+func (v *Venue) CoveragePublications() []CoveragePublication { return nil }
+
 // PublishCoverage implements ports.VenueGateway. Unimplemented at the stage 6 freeze.
 func (v *Venue) PublishCoverage(_ context.Context, _ shared.AssetID, _ int64, _ time.Time) error {
 	return errCoverageUnimplemented
