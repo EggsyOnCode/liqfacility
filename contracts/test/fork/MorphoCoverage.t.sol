@@ -57,8 +57,15 @@ contract MorphoCoverageTest is MorphoForkBase {
     ///      and a fill discount of `dBps`, by the restatement of the Go sizing.
     function _restoreQty(address who, uint256 dBps, uint256 bufferBp) internal returns (uint256) {
         uint256 ref = oracle.price() / 1e18; // micro-USDC per whole token
-        (uint256 q,) =
-            _goSize(_collateralOf(who), _debt(who), lltv / 1e14, bufferBp, 10_000, ref, ref * (10_000 - dBps) / 10_000);
+        (uint256 q,) = _goSize(
+            _collateralOf(who),
+            _debt(who),
+            lltv / 1e14,
+            bufferBp,
+            10_000,
+            ref,
+            ref * (10_000 - dBps) / 10_000
+        );
         return q;
     }
 
@@ -77,13 +84,19 @@ contract MorphoCoverageTest is MorphoForkBase {
                 _num(json, k, "reference"),
                 _num(json, k, "fill")
             );
-            assertEq(q, _num(json, k, "quantity"), string.concat("quantity of case ", vm.toString(n)));
+            assertEq(
+                q, _num(json, k, "quantity"), string.concat("quantity of case ", vm.toString(n))
+            );
             assertEq(full, vm.parseJsonBool(json, string.concat(k, ".full")), "full flag");
         }
         assertGe(n, 20, "all vector cases replayed");
     }
 
-    function _num(string memory json, string memory k, string memory f) internal pure returns (uint256) {
+    function _num(string memory json, string memory k, string memory f)
+        internal
+        pure
+        returns (uint256)
+    {
         return vm.parseUint(vm.parseJsonString(json, string.concat(k, ".", f)));
     }
 
@@ -106,7 +119,9 @@ contract MorphoCoverageTest is MorphoForkBase {
     // D-106: restore-sized Morpho fills
     // =================================================================================
 
-    function test_D106_PositionAboveTheTriggerIsFilledRestoreSizedAndEndsAtOrBelowTheTarget() public {
+    function test_D106_PositionAboveTheTriggerIsFilledRestoreSizedAndEndsAtOrBelowTheTarget()
+        public
+    {
         _open(borrower, P, lltv - 0.02e18);
         _ready();
         assertGe(adapter.ltvOf(borrower), trigger, "above the trigger");
@@ -126,7 +141,8 @@ contract MorphoCoverageTest is MorphoForkBase {
         _ready();
         // debt 5 850 on 100 tokens at 75 (LTV 78%), target 75%, fill 5% under: q = (5850 - 5625) / (71.25 - 56.25) = 15 tokens
         uint256 q = _restoreQty(borrower, 500, BUFFER_BP);
-        uint256 expected = (uint256(_debt(borrower)) - 5625e6) * 1e18 / ((75e6 * 95 / 100) - 75e6 * 3 / 4);
+        uint256 expected =
+            (uint256(_debt(borrower)) - 5625e6) * 1e18 / ((75e6 * 95 / 100) - 75e6 * 3 / 4);
         assertApproxEqAbs(q, expected, 1e6, "formula");
         assertApproxEqRel(q, 15e18, 1e12, "15 tokens");
     }
@@ -148,9 +164,11 @@ contract MorphoCoverageTest is MorphoForkBase {
         _ltvAfterAtMostTarget(BUFFER_BP);
     }
 
-    function testFuzz_D106_RestoreSizedFillsEndAtOrBelowTheTarget(uint256 ltvSeed, uint256 dSeed, uint256 bufSeed)
-        public
-    {
+    function testFuzz_D106_RestoreSizedFillsEndAtOrBelowTheTarget(
+        uint256 ltvSeed,
+        uint256 dSeed,
+        uint256 bufSeed
+    ) public {
         uint256 bufferBp = bound(bufSeed, 100, 1000);
         uint256 d = bound(dSeed, 100, 500);
         uint256 t = _target(bufferBp);
@@ -198,7 +216,9 @@ contract MorphoCoverageTest is MorphoForkBase {
         adapter.settleFill(pid(borrower), 40e18, paid, provider);
     }
 
-    function test_D93_UnderwaterFullSaleAtOrAboveMorphosLiquidationPriceSettlesWithBadDebt() public {
+    function test_D93_UnderwaterFullSaleAtOrAboveMorphosLiquidationPriceSettlesWithBadDebt()
+        public
+    {
         _open(borrower, 50, 1.2e18);
         _ready();
         uint256 qty = _restoreQty(borrower, 500, BUFFER_BP);
@@ -290,7 +310,9 @@ contract MorphoCoverageTest is MorphoForkBase {
         assertFalse(_contains(bytes(src), bytes("lltvBoost")), "lltvBoost in source");
     }
 
-    function testFuzz_FR_COV_10_CoverageNeverChangesAFillsOutcome(uint32 bp, uint64 untilSeed) public {
+    function testFuzz_FR_COV_10_CoverageNeverChangesAFillsOutcome(uint32 bp, uint64 untilSeed)
+        public
+    {
         uint256 snap = vm.snapshotState();
         (uint256 l0, uint256 c0, uint256 d0) = _oneFill();
         vm.revertToState(snap);
