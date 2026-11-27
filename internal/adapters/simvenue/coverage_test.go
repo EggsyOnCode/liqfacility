@@ -15,7 +15,7 @@ import (
 func TestFR_COV_05_SimVenueRecordsCoveragePublications(t *testing.T) {
 	v := simvenue.New(fakeclock.New(t0))
 	nv := asset(t, "NVDAx")
-	until := time.Unix(2_000_000, 0).UTC()
+	until := t0.Add(time.Hour) // FR-COV-07: validUntil must be in the future (red-fix, stage 6 integration)
 	if err := v.PublishCoverage(context.Background(), nv, 12345, until); err != nil {
 		t.Fatalf("PublishCoverage: %v", err)
 	}
