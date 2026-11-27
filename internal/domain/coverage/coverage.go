@@ -21,6 +21,9 @@
 package coverage
 
 import (
+	"fmt"
+	"math/big"
+
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 )
 
@@ -71,7 +74,42 @@ type Result struct {
 // Compute returns the coverage of in (FR-COV-01..03). It returns shared.ErrInvalidValue
 // for invalid inputs.
 func Compute(in Input) (Result, error) {
-	panic("unimplemented")
+	if !in.Reference.IsValid() {
+		return Result{}, fmt.Errorf("%w: reference price", shared.ErrInvalidValue)
+	}
+	if d := in.StressDropBP.Value(); d < 1 || d > shared.BasisPointsDenominator-1 {
+		return Result{}, fmt.Errorf("%w: stress drop %d bp outside 1..9999", shared.ErrInvalidValue, d)
+	}
+	if !in.Available.IsValid() {
+		return Result{}, fmt.Errorf("%w: available quantity", shared.ErrInvalidValue)
+	}
+	num := new(big.Int).Mul(in.Reference.Micros(), big.NewInt(in.StressDropBP.Complement().Value()))
+	num.Quo(num, big.NewInt(shared.BasisPointsDenominator))
+	stress, err := shared.NewPrice(num)
+	if err != nil || !stress.IsValid() {
+		return Result{}, fmt.Errorf("%w: stress price rounds to zero", shared.ErrInvalidValue)
+	}
+	sale := new(big.Int)
+	for i, p := range in.Positions {
+		q, err := StressQuantity(p, stress, in.TargetBufferBP)
+		if err != nil {
+			return Result{}, fmt.Errorf("position %d: %w", i, err)
+		}
+		sale.Add(sale, q.Units())
+	}
+	saleQ, err := shared.NewQuantity(sale)
+	if err != nil {
+		return Result{}, err
+	}
+	cov := int64(MaxBP)
+	if sale.Sign() > 0 {
+		r := new(big.Int).Mul(in.Available.Units(), big.NewInt(shared.BasisPointsDenominator))
+		r.Quo(r, sale)
+		if r.IsInt64() && r.Int64() < MaxBP {
+			cov = r.Int64()
+		}
+	}
+	return Result{CoverageBP: cov, StressPrice: stress, StressSale: saleQ, Available: in.Available}, nil
 }
 
 // StressQuantity returns one position's stress sale quantity at stressPrice,
@@ -79,5 +117,50 @@ func Compute(in Input) (Result, error) {
 // stressPrice, its full collateral when underwater, its restore-to-target quantity
 // otherwise. It returns shared.ErrInvalidValue for invalid inputs.
 func StressQuantity(p Position, stressPrice shared.Price, targetBufferBP shared.BasisPoints) (shared.Quantity, error) {
-	panic("unimplemented")
+	if !p.Collateral.IsValid() || !p.Debt.IsValid() || p.Debt.Sign() < 0 || !stressPrice.IsValid() {
+		return shared.Quantity{}, fmt.Errorf("%w: position or price", shared.ErrInvalidValue)
+	}
+	const den = shared.BasisPointsDenominator
+	lltv, disc := p.LiquidationLTV.Value(), p.DiscountCap.Value()
+	if lltv < 1 || lltv >= den {
+		return shared.Quantity{}, fmt.Errorf("%w: liquidation LTV %d bp", shared.ErrInvalidValue, lltv)
+	}
+	target := lltv - targetBufferBP.Value()
+	if target <= 0 || target >= den-disc {
+		return shared.Quantity{}, fmt.Errorf("%w: target %d bp not in (0, %d)", shared.ErrInvalidValue, target, den-disc)
+	}
+	coll := p.Collateral.Units()
+	sp := stressPrice.Micros()
+	// Debt and collateral value on a common 1e-18 micro-USD scale.
+	d := new(big.Int).Mul(p.Debt.Micros(), scale18)
+	v := new(big.Int).Mul(coll, sp)
+	bigDen := big.NewInt(den)
+	if new(big.Int).Mul(d, bigDen).Cmp(new(big.Int).Mul(big.NewInt(lltv), v)) <= 0 {
+		return shared.ZeroQuantity(), nil
+	}
+	if d.Cmp(v) >= 0 {
+		return p.Collateral, nil
+	}
+	// qty = (1e4 D - T V) / ((1e4 - disc - T) sp), rounded up.
+	num := new(big.Int).Mul(bigDen, d)
+	num.Sub(num, new(big.Int).Mul(big.NewInt(target), v))
+	q := ceilDiv(num, new(big.Int).Mul(big.NewInt(den-disc-target), sp))
+	// Proceeds capped at the debt (D-28).
+	if c := ceilDiv(new(big.Int).Mul(bigDen, d), new(big.Int).Mul(sp, big.NewInt(den-disc))); c.Cmp(q) < 0 {
+		q = c
+	}
+	if coll.Cmp(q) < 0 {
+		q = coll
+	}
+	return shared.NewQuantity(q)
+}
+
+var scale18 = new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
+
+func ceilDiv(n, d *big.Int) *big.Int {
+	q, r := new(big.Int).QuoRem(n, d, new(big.Int))
+	if r.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
 }
