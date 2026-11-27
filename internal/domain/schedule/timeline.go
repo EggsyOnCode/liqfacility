@@ -14,10 +14,6 @@ const (
 	// lookahead is how far ahead the next change is searched (longest closure
 	// is a few days).
 	lookahead = 8 * 24 * time.Hour
-	// noChangeValidity is the ValidUntil offset when no change is in sight (an
-	// open-ended halt, or the end of the calendar data): a short re-evaluation
-	// interval (PROVISIONAL D-L1c).
-	noChangeValidity = 24 * time.Hour
 	// resumptionHour is the New York hour of the overnight resumption (D-08).
 	resumptionHour = 20
 )
@@ -78,10 +74,11 @@ func stateAt(pts []point, t time.Time) point {
 // nextChange is the instant until which the state at the instant holds: the
 // first transition after it. While a halt overrides a scheduled Reopening
 // window it is capped at the halt's resumption, the instant the suppressed
-// window is re-evaluated (PROVISIONAL D-L1c). With no change in sight it is a
-// short re-evaluation interval after the instant.
+// window is re-evaluated (PROVISIONAL D-L1c). With no change in sight it is
+// the end of the lookahead horizon (PROVISIONAL D-L1g): the longest span in
+// which the calendar guarantees a change, so no instant is invented.
 func (m *Market) nextChange(asset shared.AssetID, after time.Time, halts []Halt) (time.Time, error) {
-	until := after.Add(noChangeValidity).UTC()
+	until := after.Add(lookahead).UTC()
 	_, ts, err := m.changes(asset, after, after.Add(lookahead), halts)
 	switch {
 	case err != nil && !errors.Is(err, shared.ErrNotFound):
