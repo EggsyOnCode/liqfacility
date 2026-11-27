@@ -45,7 +45,7 @@ func (b *Book) validateSpec(s CommitmentSpec, now time.Time) error {
 	if s.Locked.Sign() <= 0 {
 		return fmt.Errorf("%w: commitment needs a positive locked escrow", shared.ErrInsufficientEscrow)
 	}
-	if _, dup := b.used[s.ID]; dup {
+	if _, dup := b.ids.seq[s.ID]; dup {
 		return fmt.Errorf("%w: commitment %s already posted", shared.ErrConflict, s.ID)
 	}
 	return nil
@@ -84,11 +84,13 @@ func windowGuard(c *commitment, now time.Time) error {
 }
 
 func (b *Book) lookup(id shared.CommitmentID) (*commitment, error) {
-	c, ok := b.byID[id]
-	if !ok {
-		return nil, fmt.Errorf("%w: commitment %s", shared.ErrNotFound, id)
+	seq, ok := b.ids.seq[id]
+	if ok {
+		if c := b.bySeq(seq); c != nil && c.id == id {
+			return c, nil
+		}
 	}
-	return c, nil
+	return nil, fmt.Errorf("%w: commitment %s", shared.ErrNotFound, id)
 }
 
 // Cancel cancels a Posted commitment before its window starts and prunes it
@@ -155,6 +157,7 @@ func (b *Book) Activate(now time.Time, ref shared.Price) ([]events.Event, error)
 	}
 	evs := make([]events.Event, 0, len(due))
 	for i, c := range due {
+		c = b.own(c)
 		c.state = CommitmentStateActive
 		evs = append(evs, events.CommitmentActivated{
 			Meta: b.meta(now), Asset: b.asset, CommitmentID: c.id, ProviderID: c.provider,

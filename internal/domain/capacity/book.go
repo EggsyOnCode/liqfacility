@@ -26,8 +26,7 @@ type Book struct {
 
 	all   []*commitment
 	order []*commitment
-	byID  map[shared.CommitmentID]*commitment
-	used  map[shared.CommitmentID]struct{}
+	ids   *idIndex
 
 	resByID  map[shared.ReservationID]*reservation
 	resByReq map[shared.RequestID][]*reservation
@@ -36,6 +35,14 @@ type Book struct {
 	resSeq    int
 	eventSeq  int
 	seen      time.Time
+}
+
+// idIndex maps every commitment ID ever posted to its posting sequence; entries
+// are never removed, so an ID is never reused after pruning (D-L2-04). A clone
+// shares the index until one of the two posts, which copies it first.
+type idIndex struct {
+	seq    map[shared.CommitmentID]int
+	shared bool
 }
 
 // commitment is the Commitment entity. reserved counts Held and Settling slices,
@@ -60,6 +67,10 @@ type commitment struct {
 	slices []*reservation
 	heldN  int // slices in Held
 	openN  int // slices in Held or Settling
+
+	// shared is true while another Book (a clone) holds the same commitment:
+	// it is then read-only here and Book.own copies it before any change.
+	shared bool
 }
 
 // reservation is the Reservation slice entity.
@@ -87,8 +98,7 @@ func NewBook(asset shared.AssetID, cfg Config) (*Book, error) {
 	return &Book{
 		asset:    asset,
 		cfg:      cfg,
-		byID:     map[shared.CommitmentID]*commitment{},
-		used:     map[shared.CommitmentID]struct{}{},
+		ids:      &idIndex{seq: map[shared.CommitmentID]int{}},
 		resByID:  map[shared.ReservationID]*reservation{},
 		resByReq: map[shared.RequestID][]*reservation{},
 	}, nil
@@ -100,39 +110,91 @@ func (b *Book) Asset() shared.AssetID { return b.asset }
 // LiveCount is the number of commitments in the live set.
 func (b *Book) LiveCount() int { return len(b.all) }
 
-// Clone returns an independent deep copy (repositories hand out copies on Load).
+// Clone returns an independent copy (repositories hand out copies on Load). It is
+// copy-on-write: commitments, which dominate the size of a book, are shared with
+// the original and flagged read-only on both sides, and a Book copies one only
+// when it first changes it, so cloning a book of 10 000 commitments costs a few
+// pointer copies (NFR-09). The caller may not clone concurrently.
 func (b *Book) Clone() *Book {
 	n := *b
-	n.all = make([]*commitment, len(b.all))
-	n.byID = make(map[shared.CommitmentID]*commitment, len(b.all))
-	n.used = make(map[shared.CommitmentID]struct{}, len(b.used))
+	for _, c := range b.all {
+		c.shared = true
+	}
+	b.ids.shared = true
+	n.all = append([]*commitment(nil), b.all...)
+	n.order = append([]*commitment(nil), b.order...)
 	n.resByID = make(map[shared.ReservationID]*reservation, len(b.resByID))
+	for id, r := range b.resByID {
+		n.resByID[id] = r
+	}
 	n.resByReq = make(map[shared.RequestID][]*reservation, len(b.resByReq))
-	mapped := make(map[*commitment]*commitment, len(b.all))
-	for i, c := range b.all {
-		cp := c.clone()
-		n.all[i] = cp
-		mapped[c] = cp
-		n.byID[cp.id] = cp
-		for _, r := range cp.slices {
-			n.resByID[r.id] = r
-		}
-	}
-	n.order = make([]*commitment, len(b.order))
-	for i, c := range b.order {
-		n.order[i] = mapped[c]
-	}
-	for id := range b.used {
-		n.used[id] = struct{}{}
-	}
 	for req, list := range b.resByReq {
-		cp := make([]*reservation, len(list))
-		for i, r := range list {
-			cp[i] = n.resByID[r.id]
-		}
-		n.resByReq[req] = cp
+		n.resByReq[req] = append([]*reservation(nil), list...)
 	}
 	return &n
+}
+
+// bySeq returns the live commitment with the posting sequence, or nil. The
+// posting list is ascending by sequence.
+func (b *Book) bySeq(seq int) *commitment {
+	i := sort.Search(len(b.all), func(i int) bool { return b.all[i].seq >= seq })
+	if i < len(b.all) && b.all[i].seq == seq {
+		return b.all[i]
+	}
+	return nil
+}
+
+// current returns the commitment of this Book that c stands for.
+func (b *Book) current(c *commitment) *commitment { return b.bySeq(c.seq) }
+
+// own returns a commitment of this Book that may be changed: c itself when it is
+// not shared with a clone, otherwise a private copy that replaces it in the
+// posting list, the price-priority order and the reservation indexes.
+func (b *Book) own(c *commitment) *commitment {
+	if !c.shared {
+		return c
+	}
+	cp := c.clone()
+	cp.shared = false
+	i := sort.Search(len(b.all), func(i int) bool { return b.all[i].seq >= c.seq })
+	b.all[i] = cp
+	j := sort.Search(len(b.order), func(j int) bool {
+		o := b.order[j]
+		if d := o.discount.Cmp(c.discount); d != 0 {
+			return d > 0
+		}
+		return o.seq >= c.seq
+	})
+	b.order[j] = cp
+	for k, old := range c.slices {
+		b.resByID[old.id] = cp.slices[k]
+		list := b.resByReq[old.request]
+		for m := range list {
+			if list[m] == old {
+				list[m] = cp.slices[k]
+			}
+		}
+	}
+	return cp
+}
+
+// ownSlice returns the changeable reservation with r's ID, copying its
+// commitment first when it is shared.
+func (b *Book) ownSlice(r *reservation) *reservation {
+	b.own(b.current(r.cm))
+	return b.resByID[r.id]
+}
+
+// writableIDs returns the ID index of this Book, copied first when shared.
+func (b *Book) writableIDs() *idIndex {
+	if b.ids.shared {
+		cp := &idIndex{seq: make(map[shared.CommitmentID]int, len(b.ids.seq)+1)}
+		for id, seq := range b.ids.seq {
+			cp.seq[id] = seq
+		}
+		b.ids = cp
+	}
+	return b.ids
 }
 
 func (c *commitment) clone() *commitment {
@@ -180,8 +242,7 @@ func (b *Book) nextReservationID() shared.ReservationID {
 // insert adds a commitment to the posting list, the ID index and the price-priority order.
 func (b *Book) insert(c *commitment) {
 	b.all = append(b.all, c)
-	b.byID[c.id] = c
-	b.used[c.id] = struct{}{}
+	b.writableIDs().seq[c.id] = c.seq
 	i := sort.Search(len(b.order), func(i int) bool {
 		o := b.order[i]
 		if d := o.discount.Cmp(c.discount); d != 0 {
@@ -202,7 +263,6 @@ func (b *Book) prune(gone map[*commitment]bool) {
 	b.all = keep(b.all, gone)
 	b.order = keep(b.order, gone)
 	for c := range gone {
-		delete(b.byID, c.id)
 		for _, r := range c.slices {
 			delete(b.resByID, r.id)
 			b.dropFromRequest(r)

@@ -43,6 +43,7 @@ func (b *Book) allocate(request shared.RequestID, want *big.Int, now time.Time) 
 		if !c.reservable(now) || c.free.Sign() <= 0 {
 			continue
 		}
+		c = b.own(c)
 		take := new(big.Int).Set(c.free)
 		if take.Cmp(left) > 0 {
 			take.Set(left)

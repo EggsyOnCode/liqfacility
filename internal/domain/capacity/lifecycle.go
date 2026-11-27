@@ -15,7 +15,7 @@ func (b *Book) slice(id shared.ReservationID) (*reservation, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: reservation %s", shared.ErrNotFound, id)
 	}
-	return r, nil
+	return b.ownSlice(r), nil
 }
 
 // settle takes a slice out of the open set (Held or Settling) into a final state.
@@ -157,6 +157,7 @@ func (b *Book) Consume(id shared.ReservationID, fillQty shared.Quantity, now tim
 func (b *Book) Tick(now time.Time) ([]events.Event, error) {
 	var evs []events.Event
 	for _, r := range b.lapsedSlices(now) {
+		r = b.ownSlice(r)
 		reason := events.ReleaseReasonTTLExpired
 		if r.cm.ended(now) {
 			reason = events.ReleaseReasonWindowEnded

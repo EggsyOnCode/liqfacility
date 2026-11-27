@@ -52,6 +52,7 @@ func validateParams(p NewRequestParams) error {
 
 // meta returns a fresh event envelope for an event raised by this aggregate.
 func (r *Request) meta(now time.Time) events.Meta {
+	r.updated = now.UTC()
 	m, _ := events.NewMeta(r.ids.New(), r.id.String(), now)
 	return m
 }
@@ -77,13 +78,13 @@ func (r *Request) route(s *Request, reason events.QueueReason, phase shared.Mark
 	if phase == shared.MarketPhaseOpen {
 		return r.returnEvent(s, now)
 	}
-	s.state = shared.RequestStateQueued
+	s.state, s.updated = shared.RequestStateQueued, now.UTC()
 	return events.LiquidationQueued{Meta: r.meta(now), RequestID: s.id, VenueID: s.venue, PositionID: s.position,
 		Asset: s.asset, Quantity: s.qty, Sequence: s.seq, Reason: reason}
 }
 
 func (r *Request) returnEvent(s *Request, now time.Time) events.Event {
-	s.state, s.slices = shared.RequestStateReturnedToVenue, nil
+	s.state, s.slices, s.updated = shared.RequestStateReturnedToVenue, nil, now.UTC()
 	return events.LiquidationReturnedToVenue{Meta: r.meta(now), RequestID: s.id, VenueID: s.venue,
 		PositionID: s.position, Asset: s.asset, Quantity: s.qty}
 }
