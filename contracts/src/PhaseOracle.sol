@@ -59,4 +59,17 @@ contract PhaseOracle is IPhaseOracle {
         record = _records[asset];
         expired = record.validUntil != 0 && block.timestamp > record.validUntil;
     }
+
+    /// @notice Thrown by functions whose behavior lands in a later stage lane (stage 6 freeze).
+    error Unimplemented();
+
+    /// @inheritdoc IPhaseOracle
+    function setCoverage(address, uint32, uint64) external view onlyOperator {
+        revert Unimplemented();
+    }
+
+    /// @inheritdoc IPhaseOracle
+    function coverageOf(address) external pure returns (uint32) {
+        return 0;
+    }
 }

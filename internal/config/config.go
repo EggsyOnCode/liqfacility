@@ -24,6 +24,7 @@ type Config struct {
 	Capacity      Capacity      `yaml:"capacity"`
 	Pricing       Pricing       `yaml:"pricing"`
 	Liquidation   Liquidation   `yaml:"liquidation"`
+	Coverage      Coverage      `yaml:"coverage"`
 	Auction       Auction       `yaml:"auction"`
 	Settlement    Settlement    `yaml:"settlement"`
 	PhaseOracle   PhaseOracle   `yaml:"phase_oracle"`
@@ -101,6 +102,22 @@ type Liquidation struct {
 	TargetBufferBP int `yaml:"target_buffer_bp"`
 }
 
+// Coverage configures the coverage rule and its publication (FR-COV-11, D-107).
+type Coverage struct {
+	// StressDropBP is the stress drop applied to the reference price, in [1, 9999]:
+	// default 1500 (FR-COV-02).
+	StressDropBP int `yaml:"stress_drop_bp"`
+	// MinRatioBP is the minimum coverage that unlocks a RefVenue's boost LLTV: default
+	// 10000, at most coverage.MaxBP (FR-COV-08). Deployed per market as min_coverage_bp.
+	MinRatioBP int `yaml:"min_ratio_bp"`
+	// PublishInterval is the period of interval publications, aligned to multiples
+	// since the Unix epoch: default 15m (FR-COV-05).
+	PublishInterval time.Duration `yaml:"publish_interval"`
+	// ValidUntilMargin is added to PublishInterval to form a value's validity:
+	// default 30m (FR-COV-06).
+	ValidUntilMargin time.Duration `yaml:"valid_until_margin"`
+}
+
 // Auction configures the reopening auction (FR-AUC).
 type Auction struct {
 	// Duration is the bid collection period (FR-AUC-02, D-07).
@@ -162,6 +179,16 @@ type EVMVenue struct {
 	Kind VenueKind `yaml:"kind"`
 	// Address is the venue contract: the RefVenue or the Morpho adapter.
 	Address string `yaml:"address"`
+	// LLTVBase is a ref venue's base LLTV in basis points: the LTV ceiling for new
+	// borrowing while coverage is invalid or below MinCoverageBP (FR-COV-08, D-107).
+	// Zero together with LLTVBoost and MinCoverageBP means "not configured".
+	LLTVBase int `yaml:"lltv_base"`
+	// LLTVBoost is a ref venue's boost LLTV in basis points: the liquidation
+	// threshold and the ceiling while coverage is sufficient. LLTVBase <= LLTVBoost < 10000.
+	LLTVBoost int `yaml:"lltv_boost"`
+	// MinCoverageBP is the coverage that unlocks LLTVBoost, at most 1 000 000
+	// (coverage.MaxBP).
+	MinCoverageBP int `yaml:"min_coverage_bp"`
 }
 
 // EVM configures the evm adapters and the driving watcher (D-26, D-64).
@@ -307,6 +334,12 @@ func Default() Config {
 			DefaultDiscountCapBP: 5000,
 			UnderwaterLTVBP:      10000,
 			TargetBufferBP:       500,
+		},
+		Coverage: Coverage{
+			StressDropBP:     1500,
+			MinRatioBP:       10000,
+			PublishInterval:  15 * time.Minute,
+			ValidUntilMargin: 30 * time.Minute,
 		},
 		Auction: Auction{
 			Duration:           15 * time.Minute,

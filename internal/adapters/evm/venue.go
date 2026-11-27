@@ -2,6 +2,7 @@ package evm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -218,6 +219,14 @@ func (g *VenueGateway) MarkQueued(ctx context.Context, venue shared.VenueID, pos
 		return fmt.Errorf("%w: position %s/%s", shared.ErrNotFound, venue, pos)
 	}
 	return nil
+}
+
+// errCoverageUnimplemented is returned by PublishCoverage until the coverage lane lands (stage 6 freeze).
+var errCoverageUnimplemented = errors.New("evm: PublishCoverage unimplemented")
+
+// PublishCoverage implements ports.VenueGateway. Unimplemented at the stage 6 freeze.
+func (g *VenueGateway) PublishCoverage(_ context.Context, _ shared.AssetID, _ int64, _ time.Time) error {
+	return errCoverageUnimplemented
 }
 
 // ClearQueued implements ports.VenueGateway: RefVenue.clearQueued; clearing an unmarked position is a no-op.

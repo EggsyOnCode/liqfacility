@@ -3,6 +3,7 @@ package simvenue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -153,6 +154,14 @@ func (v *Venue) PublishPhase(_ context.Context, asset shared.AssetID, phase shar
 	v.phases[asset] = phaseEntry{phase: phase, validUntil: validUntil}
 	v.publications = append(v.publications, PhasePublication{Asset: asset, Phase: phase, ValidUntil: validUntil, At: now})
 	return nil
+}
+
+// errCoverageUnimplemented is returned by PublishCoverage until the coverage lane lands (stage 6 freeze).
+var errCoverageUnimplemented = errors.New("simvenue: PublishCoverage unimplemented")
+
+// PublishCoverage implements ports.VenueGateway. Unimplemented at the stage 6 freeze.
+func (v *Venue) PublishCoverage(_ context.Context, _ shared.AssetID, _ int64, _ time.Time) error {
+	return errCoverageUnimplemented
 }
 
 // MarkQueued implements ports.VenueGateway.

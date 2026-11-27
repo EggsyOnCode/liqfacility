@@ -45,6 +45,12 @@ settlement:
 phase_oracle:
   valid_until_margin: 5m            # D-25
 
+coverage:                           # D-107, FR-COV-11
+  stress_drop_bp: 1500              # stress move applied to the reference price, 1..9999
+  min_ratio_bp: 10000               # minimum coverage that unlocks a RefVenue's boost LLTV, at most 1000000
+  publish_interval: 15m             # interval publications, aligned to multiples since the Unix epoch
+  valid_until_margin: 30m           # validUntil = computedAt + publish_interval + margin, capped at the window end
+
 evm:
   chain_id: 8453                    # Base
   confirmations: 10                 # D-26
@@ -63,6 +69,9 @@ evm:
   #   - id: ref-venue
   #     kind: ref                          # ref or morpho
   #     address: "0x..."
+  #     lltv_base: 7500                      # ref only, FR-COV-08: ceiling for new borrowing without coverage (bp)
+  #     lltv_boost: 8000                     # ref only: liquidation threshold and ceiling with coverage (bp), base <= boost < 10000
+  #     min_coverage_bp: 10000               # ref only: coverage that unlocks lltv_boost, at most 1000000
 
 concurrency:
   max_conflict_retries: 3           # NFR-04

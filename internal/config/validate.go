@@ -99,6 +99,11 @@ func (v *validator) validate(c Config) {
 	v.bpRange("liquidation.underwater_ltv_bp", c.Liquidation.UnderwaterLTVBP, 1, 100000)
 	v.bpRange("liquidation.target_buffer_bp", c.Liquidation.TargetBufferBP, 0, 10000)
 
+	v.bpRange("coverage.stress_drop_bp", c.Coverage.StressDropBP, 1, 9999)
+	v.bpRange("coverage.min_ratio_bp", c.Coverage.MinRatioBP, 0, maxCoverageBP)
+	v.positive("coverage.publish_interval", c.Coverage.PublishInterval)
+	v.positive("coverage.valid_until_margin", c.Coverage.ValidUntilMargin)
+
 	v.positive("auction.duration", c.Auction.Duration)
 	v.positive("auction.indicative_interval", c.Auction.IndicativeInterval)
 	if c.Auction.IndicativeInterval > c.Auction.Duration {
@@ -147,6 +152,7 @@ func (v *validator) validate(c Config) {
 		}
 		v.nonEmpty(p+".address", ve.Address)
 		v.address(p+".address", ve.Address)
+		v.venueLLTVs(p, ve)
 		if seenVenue[ve.ID] {
 			v.failf("%s duplicates venue id %q", p, ve.ID)
 		}
@@ -239,4 +245,27 @@ func sortedKeys(m map[string]int) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// maxCoverageBP mirrors coverage.MaxBP (FR-COV-01); a test pins the two together,
+// since config imports no domain package.
+const maxCoverageBP = 1_000_000
+
+// venueLLTVs validates the two-threshold gate parameters of a ref venue (FR-COV-08,
+// D-107): lltv_base <= lltv_boost < 10000 and min_coverage_bp <= coverage.MaxBP.
+// All three zero means the venue does not configure the gate.
+func (v *validator) venueLLTVs(p string, ve EVMVenue) {
+	if ve.LLTVBase == 0 && ve.LLTVBoost == 0 && ve.MinCoverageBP == 0 {
+		return
+	}
+	if ve.Kind != VenueKindRef {
+		v.failf("%s: lltv_base, lltv_boost and min_coverage_bp apply to kind %q only", p, VenueKindRef)
+		return
+	}
+	v.bpRange(p+".lltv_boost", ve.LLTVBoost, 1, 9999)
+	v.bpRange(p+".lltv_base", ve.LLTVBase, 1, 9999)
+	if ve.LLTVBase > ve.LLTVBoost {
+		v.failf("%s.lltv_base %d exceeds lltv_boost %d", p, ve.LLTVBase, ve.LLTVBoost)
+	}
+	v.bpRange(p+".min_coverage_bp", ve.MinCoverageBP, 0, maxCoverageBP)
 }

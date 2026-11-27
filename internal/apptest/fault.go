@@ -384,6 +384,13 @@ func (v faultVenue) PublishPhase(ctx context.Context, a shared.AssetID, p shared
 	return v.VenueGateway.PublishPhase(ctx, a, p, until)
 }
 
+func (v faultVenue) PublishCoverage(ctx context.Context, a shared.AssetID, bp int64, until time.Time) error {
+	if err := v.f.check(); err != nil {
+		return err
+	}
+	return v.VenueGateway.PublishCoverage(ctx, a, bp, until)
+}
+
 func (v faultVenue) MarkQueued(ctx context.Context, venue shared.VenueID, pos shared.PositionID, until time.Time) error {
 	if err := v.f.check(); err != nil {
 		return err

@@ -36,7 +36,13 @@ contract RefVenue is IRefVenue {
 
     address public immutable loanToken;
     address public immutable collateralToken;
+    /// @inheritdoc IRefVenue
+    /// @dev The liquidation threshold: equal to {lltvBoost} (FR-COV-08).
     uint256 public immutable lltv;
+    /// @inheritdoc IRefVenue
+    uint256 public immutable lltvBase;
+    /// @inheritdoc IRefVenue
+    uint32 public immutable minCoverageBps;
     address public immutable phaseOracle;
     address public immutable operator;
     address public immutable facilityEscrow;
@@ -54,7 +60,9 @@ contract RefVenue is IRefVenue {
     constructor(
         address loanToken_,
         address collateralToken_,
-        uint256 lltv_,
+        uint256 lltvBase_,
+        uint256 lltvBoost_,
+        uint32 minCoverageBps_,
         address oracle_,
         address phaseOracle_,
         address operator_,
@@ -62,12 +70,15 @@ contract RefVenue is IRefVenue {
     ) {
         loanToken = loanToken_;
         collateralToken = collateralToken_;
-        lltv = lltv_;
+        require(lltvBase_ <= lltvBoost_ && lltvBoost_ < WAD, "lltv");
+        lltvBase = lltvBase_;
+        lltv = lltvBoost_;
+        minCoverageBps = minCoverageBps_;
         _oracle = oracle_;
         phaseOracle = phaseOracle_;
         operator = operator_;
         facilityEscrow = facilityEscrow_;
-        uint256 lif = ORACLE_SCALE / (LIF_CURSOR * lltv_ / WAD + (WAD - LIF_CURSOR));
+        uint256 lif = ORACLE_SCALE / (LIF_CURSOR * lltvBoost_ / WAD + (WAD - LIF_CURSOR));
         _lif = lif > MAX_LIF ? MAX_LIF : lif;
     }
 
@@ -77,6 +88,11 @@ contract RefVenue is IRefVenue {
     }
 
     // ------------------------------------------------------------------ views
+
+    /// @inheritdoc IRefVenue
+    function lltvBoost() external view returns (uint256) {
+        return lltv;
+    }
 
     /// @inheritdoc IFacilityVenue
     function oraclePrice() public view returns (uint256) {

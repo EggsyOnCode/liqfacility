@@ -49,6 +49,8 @@ abstract contract Fixture is Test {
             address(usdc),
             address(stock),
             LLTV,
+            LLTV,
+            10_000,
             address(oracle),
             address(phases),
             operator,

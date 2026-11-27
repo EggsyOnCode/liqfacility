@@ -107,6 +107,10 @@ type AssetPhaseState struct {
 	// PublishedAt is the UTC instant of that publication; the scheduler republishes
 	// before ValidUntil lapses and refreshes queue marks on the same schedule.
 	PublishedAt time.Time
+	// CoverageTriggers is the set of coverage trigger keys already published for the
+	// asset, ascending and without duplicates, so each trigger publishes exactly
+	// once across restarts (FR-COV-05, D-107). Nil until the first publication.
+	CoverageTriggers []string
 }
 
 // SchedulerState is the scheduler's persisted progress (FR-MKT-05, D-11, D-58):
