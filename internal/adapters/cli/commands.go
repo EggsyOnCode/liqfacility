@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -230,11 +231,23 @@ func backtestRun(e *exec, args []string) error {
 }
 
 func benchRun(e *exec, args []string) error {
-	if _, err := parseArgs("bench run", spec{}, args); err != nil {
+	p, err := parseArgs("bench run", spec{optional: []string{"o"}}, args)
+	if err != nil {
 		return err
 	}
 	if e.env.Runner == nil {
 		return ErrNotWired
 	}
-	return e.env.Runner.Bench(e.ctx, e.env.Stdout)
+	dir := p.flags["o"]
+	if dir == "" {
+		return e.env.Runner.Bench(e.ctx, e.env.Stdout)
+	}
+	var report bytes.Buffer
+	if err := e.env.Runner.Bench(e.ctx, &report); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "report.md"), report.Bytes(), 0o600)
 }
