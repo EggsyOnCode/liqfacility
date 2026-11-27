@@ -123,6 +123,7 @@ M="$TMP/mut"
 mkdir -p "$M/internal/domain/a"
 echo 'package a' >"$M/internal/domain/a/doc.go"
 ROOT="$M" expect 0 "reports no code yet for doc.go-only domain" "$HERE/mutation.sh"
+ROOT="$M" expect 0 "accepts a package path argument" "$HERE/mutation.sh" ./internal/domain/a
 
 if [ "$failures" -ne 0 ]; then
   echo "gates selftest: $failures failure(s)" >&2
