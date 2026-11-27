@@ -1,0 +1,6 @@
+# Requirement IDs owned by lane LC2-coverage-app (Stage 6, app layer: scheduler, boot wiring, metrics).
+# FR-COV-01 (app side: input gathering), FR-COV-11 (config mapping/validation) and FR-LIQ-16 (restore sizing in Submit
+# and the backtest builder), D-106 (cap rule) are also exercised here by TestFR_COV_01_/TestFR_COV_11_/TestFR_LIQ_16_/TestD106_.
+FR-COV-05
+FR-COV-06
+FR-COV-12

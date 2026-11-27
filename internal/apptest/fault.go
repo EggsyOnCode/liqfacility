@@ -479,7 +479,7 @@ func NewFaultRig(t testing.TB, f *Fault, opts ...Option) *Rig {
 	d := r.Deps()
 	d.UoW = faultUoW{inner: r.UoW, f: f}
 	d.Settlement = faultSettlement{Settlement: r.Settle, f: f}
-	d.Venue = faultVenue{VenueGateway: r.Venue, f: f}
+	d.Venue = faultVenue{VenueGateway: d.Venue, f: f}
 	d.Prices = faultPrices{PriceFeed: r.Prices, f: f}
 	d.Halts = faultHalts{HaltFeed: r.Halts, f: f}
 	d.Assets = faultAssets{AssetUniverse: r.Universe, f: f}

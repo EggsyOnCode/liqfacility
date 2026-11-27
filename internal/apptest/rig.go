@@ -60,14 +60,17 @@ const (
 
 // Rig is a fully wired facility over the real in-memory adapters.
 type Rig struct {
-	TB       testing.TB
-	Ctx      context.Context
-	Clock    *fakeclock.Clock
-	Bus      *membus.Bus
-	Store    *memstore.Store
-	UoW      *UoW
-	Ledger   *simledger.Ledger
-	Venue    *simvenue.Venue
+	TB     testing.TB
+	Ctx    context.Context
+	Clock  *fakeclock.Clock
+	Bus    *membus.Bus
+	Store  *memstore.Store
+	UoW    *UoW
+	Ledger *simledger.Ledger
+	Venue  *simvenue.Venue
+	// Cov and Obs are set by WithCoverageVenue (stage 6): the recording venue gateway and coverage observer.
+	Cov      *CoverageVenue
+	Obs      *CoverageRecorder
 	Settle   *Settle
 	Prices   *staticfeed.Feed
 	Halts    *Halts
@@ -146,10 +149,18 @@ func NewRig(t testing.TB, opts ...Option) *Rig {
 
 // Deps are the ports the rig wires into the facility.
 func (r *Rig) Deps() facility.Deps {
-	return facility.Deps{
-		UoW: r.UoW, Settlement: r.Settle, Venue: r.Venue, Prices: r.Prices, Calendar: r.Calendar, Halts: r.Halts,
+	var gateway ports.VenueGateway = r.Venue
+	if r.Cov != nil {
+		gateway = r.Cov
+	}
+	d := facility.Deps{
+		UoW: r.UoW, Settlement: r.Settle, Venue: gateway, Prices: r.Prices, Calendar: r.Calendar, Halts: r.Halts,
 		Assets: r.Universe, Clock: r.Clock, IDs: r.IDs, Sequences: r.Seq,
 	}
+	if r.Obs != nil {
+		d.CoverageObserver = r.Obs
+	}
+	return d
 }
 
 func (r *Rig) build() {

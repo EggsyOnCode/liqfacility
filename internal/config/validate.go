@@ -157,6 +157,7 @@ func (v *validator) validate(c Config) {
 			v.failf("%s duplicates venue id %q", p, ve.ID)
 		}
 		seenVenue[ve.ID] = true
+		v.discountCapRoom(c, ve)
 	}
 
 	if c.Concurrency.MaxConflictRetries < 0 {
@@ -268,4 +269,20 @@ func (v *validator) venueLLTVs(p string, ve EVMVenue) {
 		v.failf("%s.lltv_base %d exceeds lltv_boost %d", p, ve.LLTVBase, ve.LLTVBoost)
 	}
 	v.bpRange(p+".min_coverage_bp", ve.MinCoverageBP, 0, maxCoverageBP)
+}
+
+// discountCapRoom applies D-106 to a ref venue with a configured gate: its discount cap d (the per-market entry,
+// else the default) must be below 10000 - (lltv_boost - liquidation.target_buffer_bp), so that the restore target
+// T stays below 1 - d. A venue whose LLTV the file does not carry is not checked.
+func (v *validator) discountCapRoom(c Config, ve EVMVenue) {
+	if ve.Kind != VenueKindRef || ve.LLTVBoost < 1 {
+		return
+	}
+	name, limit := "liquidation.default_discount_cap_bp (market "+ve.ID+")", c.Liquidation.DefaultDiscountCapBP
+	if m, ok := c.Liquidation.DiscountCapBPByMarket[ve.ID]; ok {
+		name, limit = "liquidation.discount_cap_bp_by_market["+ve.ID+"]", m
+	}
+	if bound := 10000 - (ve.LLTVBoost - c.Liquidation.TargetBufferBP); limit >= bound {
+		v.failf("%s is %d, must be below %d (10000 - (lltv_boost %d - liquidation.target_buffer_bp %d), D-106)", name, limit, bound, ve.LLTVBoost, c.Liquidation.TargetBufferBP)
+	}
 }

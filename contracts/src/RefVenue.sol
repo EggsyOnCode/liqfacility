@@ -167,7 +167,7 @@ contract RefVenue is IRefVenue {
         _positions[msg.sender].borrowShares += _u128(shares);
         _totalBorrowShares += shares;
         _totalBorrowAssets += assets;
-        if (!isHealthy(msg.sender)) revert HealthCheckFailed();
+        _requireGatedHealth(msg.sender);
         if (_totalBorrowAssets > _totalSupplyAssets) revert InsufficientLiquidity();
         emit Borrowed(msg.sender, receiver, assets, shares);
         loanToken.push(receiver, assets);
@@ -205,7 +205,7 @@ contract RefVenue is IRefVenue {
         bytes32 id = _id(msg.sender);
         if (isQueued(id)) revert PositionQueued(id);
         _positions[msg.sender].collateral -= _u128(assets);
-        if (!isHealthy(msg.sender)) revert HealthCheckFailed();
+        _requireGatedHealth(msg.sender);
         emit CollateralWithdrawn(msg.sender, receiver, assets);
         collateralToken.push(receiver, assets);
     }
@@ -335,6 +335,18 @@ contract RefVenue is IRefVenue {
         _totalBorrowAssets -= badDebt;
         _totalSupplyAssets = _zeroFloorSub(_totalSupplyAssets, badDebt);
         emit BadDebtRecognized(_id(borrower), badDebt);
+    }
+
+    /// @dev FR-COV-08: health is always checked against lltvBoost; unless valid coverage reaches
+    ///      the minimum, the position must also fit under lltvBase.
+    function _requireGatedHealth(address borrower) private view {
+        if (!isHealthy(borrower)) revert HealthCheckFailed();
+        if (IPhaseOracle(phaseOracle).coverageOf(collateralToken) >= minCoverageBps) return;
+        Position memory p = _positions[borrower];
+        if (p.borrowShares == 0) return;
+        uint256 borrowed = _toAssetsUp(p.borrowShares, _totalBorrowAssets, _totalBorrowShares);
+        uint256 maxBorrow = uint256(p.collateral) * oraclePrice() / ORACLE_SCALE * lltvBase / WAD;
+        if (maxBorrow < borrowed) revert BorrowAboveGatedLltv();
     }
 
     function _emitCuredIfHealthy(address borrower) private {

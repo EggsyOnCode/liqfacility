@@ -1,0 +1,6 @@
+# Requirement IDs owned by lane LC4-coverage-adapters (stage 6: PublishCoverage adapters, simvenue and evm).
+# FR-COV-05 (adapter side: the VenueGateway.PublishCoverage contract) is specified by TestFR_COV_05_Gateway... in adapters/evm and adapters/simvenue.
+# FR-COV-07 (adapter side: on-chain coverageOf equals the published value before validUntil and 0 from validUntil on, exclusive port expiry, RefVenue gate flip) is specified by TestFR_COV_07_... in adapters/evm and adapters/simvenue.
+# NFR-02 (determinism) for the evm PublishCoverage path is specified by TestNFR_02_GatewayPublishCoverage... in adapters/evm.
+FR-COV-05
+FR-COV-07

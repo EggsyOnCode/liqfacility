@@ -55,10 +55,13 @@ func (s *Service) Submit(ctx context.Context, cmd app.SubmitLiquidation) (shared
 		return "", err
 	}
 	now := s.env.Now()
-	in := s.readInputs(ctx, cmd.VenueID, cmd.PositionID, cmd.Asset)
+	in, err := s.readSized(ctx, cmd.VenueID, cmd.PositionID, cmd.Asset)
+	if err != nil {
+		return "", err
+	}
 	var id shared.RequestID
 	var seq shared.Sequence
-	err := s.env.Do(ctx, func(tx ports.Tx) error {
+	err = s.env.Do(ctx, func(tx ports.Tx) error {
 		prev, found, err := kit.Lookup[shared.RequestID](ctx, tx, scopeSubmit, cmd.IdempotencyKey)
 		if err != nil || found {
 			id = prev

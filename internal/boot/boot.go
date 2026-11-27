@@ -21,6 +21,7 @@ import (
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/simledger"
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/simvenue"
 	"github.com/EggsyOnCode/liqfacility/internal/app/facility"
+	"github.com/EggsyOnCode/liqfacility/internal/app/kit"
 	"github.com/EggsyOnCode/liqfacility/internal/config"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/events"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -56,6 +57,8 @@ type Options struct {
 	// Anvil). Both must be set together; System.Ledger and System.Venue are then nil.
 	Settlement ports.Settlement
 	Venue      ports.VenueGateway
+	// CoverageObserver receives the coverage metrics events of the scheduler (FR-COV-12); nil means none.
+	CoverageObserver kit.CoverageObserver
 }
 
 // FacilityConfig maps the process configuration onto the application tunables.
@@ -75,7 +78,35 @@ func FacilityConfig(cfg config.Config) (facility.Config, error) {
 		SettlementRetryBackoff: cfg.Settlement.RetryBackoff, PhaseValidUntilMargin: cfg.PhaseOracle.ValidUntilMargin,
 		MaxConflictRetries: cfg.Concurrency.MaxConflictRetries, ReconciliationInterval: cfg.Scheduler.ReconciliationInterval,
 		TargetBufferBP: cfg.Liquidation.TargetBufferBP, UnderwaterLTVBP: cfg.Liquidation.UnderwaterLTVBP,
+		CoverageStressDropBP: cfg.Coverage.StressDropBP, CoveragePublishInterval: cfg.Coverage.PublishInterval,
+		CoverageValidUntilMargin: cfg.Coverage.ValidUntilMargin,
+		CoverageVenues:           coverageVenues(cfg), LiquidationLTVBPByMarket: liquidationLTVs(cfg),
 	}, nil
+}
+
+// coverageVenues lists every configured evm venue in ascending ID order: each is asked for every asset's
+// positions (FR-COV-01), and the ascending order makes the sum deterministic.
+func coverageVenues(cfg config.Config) []shared.VenueID {
+	out := make([]shared.VenueID, 0, len(cfg.EVM.Venues))
+	for _, v := range cfg.EVM.Venues {
+		out = append(out, shared.VenueID(v.ID))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// liquidationLTVs maps each ref venue with a configured gate to its liquidation threshold, lltv_boost (D-110).
+func liquidationLTVs(cfg config.Config) map[string]int {
+	var out map[string]int
+	for _, v := range cfg.EVM.Venues {
+		if v.Kind == config.VenueKindRef && v.LLTVBoost > 0 {
+			if out == nil {
+				out = map[string]int{}
+			}
+			out[v.ID] = v.LLTVBoost
+		}
+	}
+	return out
 }
 
 // universe is the configured asset list as ports.AssetUniverse.
@@ -141,6 +172,7 @@ func Compose(cfg config.Config, clock ports.Clock, opts Options) (*System, error
 	fac, err := facility.New(facility.Deps{
 		UoW: store, Settlement: settlement, Venue: gateway, Prices: prices, Calendar: cal, Halts: halts,
 		Assets: assets, Clock: clock, IDs: idgen.New("id"), Sequences: idgen.NewSequenceSource(),
+		CoverageObserver: opts.CoverageObserver,
 	}, fcfg)
 	if err != nil {
 		return nil, err

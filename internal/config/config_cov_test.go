@@ -61,13 +61,18 @@ const venueYAML = `evm:
       address: "0x00000000000000000000000000000000000000aa"
 %s`
 
+// capFor adds a discount cap that leaves room for the target (D-106: cap < 10000 - (LLTV - buffer)) to a venue config.
+func capFor(b []byte) []byte {
+	return append([]byte("liquidation:\n  default_discount_cap_bp: 1000\n"), b...)
+}
+
 func venueCfg(kind, extra string) []byte {
 	return []byte(strings.Replace(strings.Replace(venueYAML, "%s", kind, 1), "%s", extra, 1))
 }
 
 func TestFR_COV_11_RefVenueGateKeysValidate(t *testing.T) {
 	ok := "      lltv_base: 7500\n      lltv_boost: 8000\n      min_coverage_bp: 10000\n"
-	c, err := config.ParseBytes(venueCfg("ref", ok))
+	c, err := config.ParseBytes(capFor(venueCfg("ref", ok)))
 	if err != nil {
 		t.Fatalf("valid gate rejected: %v", err)
 	}
@@ -78,7 +83,7 @@ func TestFR_COV_11_RefVenueGateKeysValidate(t *testing.T) {
 	if _, err := config.ParseBytes(venueCfg("ref", "")); err != nil {
 		t.Errorf("unconfigured gate rejected: %v", err)
 	}
-	if _, err := config.ParseBytes(venueCfg("ref", "      lltv_base: 8000\n      lltv_boost: 8000\n      min_coverage_bp: 1000000\n")); err != nil {
+	if _, err := config.ParseBytes(capFor(venueCfg("ref", "      lltv_base: 8000\n      lltv_boost: 8000\n      min_coverage_bp: 1000000\n"))); err != nil {
 		t.Errorf("base == boost and min == MaxBP rejected: %v", err)
 	}
 	bad := map[string]string{

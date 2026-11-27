@@ -12,6 +12,8 @@ import (
 func sizingOn(c *facility.Config) {
 	c.TargetBufferBP = 500
 	c.UnderwaterLTVBP = 10000
+	// D-106: the market's discount cap must leave T < 1 - d (LLTV 8500, buffer 500: cap below 2000 bp).
+	c.DiscountCapBPByMarket = map[string]int{apptest.Venue1: 1000}
 }
 
 // A position of 100 tokens with debt 8100 is at 81% at the reference price 100; its LLTV is 85%, so the target is 80%.
