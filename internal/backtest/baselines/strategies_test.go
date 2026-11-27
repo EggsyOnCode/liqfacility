@@ -81,14 +81,15 @@ func TestFR_BL_01_HealthyAtLLTVBoundaryIsNotLiquidated(t *testing.T) {
 	}
 }
 
-func TestFR_BL_01_ImpactReducesProceedsAndAddsSlippageToBorrowerLoss(t *testing.T) {
+func TestFR_BL_01_ImpactReducesProceedsButNotTheBorrowerLoss(t *testing.T) {
+	// D-94 (4): slippage is the liquidator's cost; A's borrower loss is the penalty (405) at every multiplier.
 	cases := []struct {
 		permille            int64
 		notional, loss, pnl string
 	}{
-		{500, "5377.975", "432.025", "377.975"},
-		{1000, "5350.95", "459.05", "350.95"},
-		{2000, "5296.9", "513.1", "296.9"},
+		{500, "5377.975", "405", "377.975"},
+		{1000, "5350.95", "405", "350.95"},
+		{2000, "5296.9", "405", "296.9"},
 	}
 	for _, tc := range cases {
 		cfg := cfgWith(t, func(c *baselines.Config) { c.Multiplier = mult(t, tc.permille) })

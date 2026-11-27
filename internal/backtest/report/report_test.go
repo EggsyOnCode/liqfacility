@@ -79,12 +79,14 @@ func TestFR_BL_06_SparklineIsASCIIAndOneCharPerValue(t *testing.T) {
 func TestFR_BL_06_ReportHasTheComparisonTableWithEveryMetric(t *testing.T) {
 	doc := md(t)
 	mustContain(t, doc, "# Benchmark report", "## Comparison")
-	for _, label := range []string{"A frozen feed", "B blocked until open", "C static LTV cap", "D facility", "E 24/7 continuous"} {
+	for _, label := range []string{"A frozen feed", "A-partial restore-to-target", "B blocked until open", "C static LTV cap", "D facility", "E 24/7 continuous"} {
 		mustContain(t, doc, label)
 	}
 	for _, col := range []string{
-		"Bad debt", "Fill count", "Fill volume", "Average discount (bp)", "Peak queue", "Highest LTV with zero bad debt (bp)",
+		"Bad debt", "Fill count", "Fill volume (USD)", "Average discount (bp)", "Peak queue", "Highest LTV with zero bad debt (bp)",
 		"Borrower loss", "Provider P&L", "Time to resolution",
+		// D-94, D-97
+		"Unresolved", "Borrower loss per $ repaid (bp)", "Unresolved exposure (USD-h)",
 	} {
 		mustContain(t, doc, col)
 	}
@@ -174,15 +176,16 @@ func TestFR_BL_09_HonestFramingCaveats(t *testing.T) {
 		"positions.yaml",
 		"NVDA 2026-11-20",
 		"unverified",
+		"stylized (not measured)", // D-99
+		"downside-only",           // D-99
 	} {
 		if !strings.Contains(sec, s) {
 			t.Errorf("caveats do not contain %q", s)
 		}
 	}
-	// the NVDA gap flag is also on the weekend itself
-	nv := section(t, doc, "### Real weekend NVDA 2026-11-20")
-	if !strings.Contains(nv, "unverified") {
-		t.Error("the NVDA 2026-11-20 weekend section must flag the gap as unverified")
+	// D-99: the +33% NVDA 2026-11-20 gap is an upside move, so it is no longer a stress weekend; the caveat still flags it.
+	if strings.Contains(doc, "### Real weekend NVDA 2026-11-20") {
+		t.Error("NVDA 2026-11-20 (+33% gap) is an upside move and must not be a stress weekend section")
 	}
 }
 
@@ -199,7 +202,7 @@ func TestFR_BL_09_PlaceholderCountMatchesPositionsFile(t *testing.T) {
 	}
 }
 
-func TestFR_BL_07_AllFiveStrategiesAppearInEveryWeekendSection(t *testing.T) {
+func TestFR_BL_07_AllStrategiesAppearInEveryWeekendSection(t *testing.T) {
 	doc := md(t)
 	parts := regexp.MustCompile(`(?m)^### (Real weekend|Synthetic shock) `).Split(doc, -1)[1:]
 	if len(parts) < 5 {
@@ -210,7 +213,7 @@ func TestFR_BL_07_AllFiveStrategiesAppearInEveryWeekendSection(t *testing.T) {
 		if i := strings.Index(body, "\n## "); i >= 0 {
 			body = body[:i]
 		}
-		for _, label := range []string{"A frozen feed", "B blocked until open", "C static LTV cap", "D facility"} {
+		for _, label := range []string{"A frozen feed", "A-partial restore-to-target", "B blocked until open", "C static LTV cap", "D facility"} {
 			if !strings.Contains(body, label) {
 				t.Errorf("section %q lacks %q", firstLine(p), label)
 			}

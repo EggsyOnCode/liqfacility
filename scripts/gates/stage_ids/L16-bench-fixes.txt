@@ -1,0 +1,13 @@
+# Requirement IDs owned by lane L16-bench-fixes (benchmark fixes and amendments D-94..D-99).
+# D-94 (one rounding rule and trigger, A continuous, penalty-only borrower loss, D Unresolved, hedging sweep) is tested as TestD94_*.
+# D-95 is FR-LIQ-16 (restore-to-target fill sizing); D-96 is FR-BL-10; D-97 is FR-BL-11 and FR-BT-03 (USD fill volume);
+# D-98 is FR-BL-12; D-99 (downside-only stress, weeknights, COIN/MSTR) is tested as TestD99_*.
+FR-LIQ-16
+FR-BL-01
+FR-BL-04
+FR-BL-06
+FR-BL-07
+FR-BL-10
+FR-BL-11
+FR-BL-12
+FR-BT-03

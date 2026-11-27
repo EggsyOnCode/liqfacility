@@ -1,5 +1,8 @@
 # Lending-market totals replayed on the historical weekends (D-36, FR-BT-02).
 #
+# These totals are stylized (not measured); the benchmark report says so (D-99). The COIN and
+# MSTR entries are stylized too (PROVISIONAL D-100).
+#
 # Every `source` that begins with "UNVERIFIED placeholder" is NOT a measured
 # figure: this file was written without network access, so only values already
 # in the repository (docs/srs.md) are real. Replace each placeholder with the
@@ -27,6 +30,12 @@ markets:
       - symbol: META
         collateral_usd: "4000000"
         source: "UNVERIFIED placeholder: order of magnitude only (see TSLA); replace with the Kamino xStocks market total for META"
+      - symbol: COIN
+        collateral_usd: "6000000"
+        source: "UNVERIFIED placeholder: stylized (not measured), same order of magnitude as the TSLA/NVDA/META entries (D-99, PROVISIONAL D-100); replace with the Kamino xStocks market total for COIN"
+      - symbol: MSTR
+        collateral_usd: "5000000"
+        source: "UNVERIFIED placeholder: stylized (not measured), same order of magnitude as the TSLA/NVDA/META entries (D-99, PROVISIONAL D-100); replace with the Kamino xStocks market total for MSTR"
   - id: aave-v4-base-equities-hub
     protocol: aave-v4
     chain: base
@@ -39,3 +48,9 @@ markets:
       - symbol: NVDA
         collateral_usd: "5000000"
         source: "UNVERIFIED placeholder: Aave V4 Base Equities Hub NVDA total is not in the repository; replace with the hub total"
+      - symbol: COIN
+        collateral_usd: "2500000"
+        source: "UNVERIFIED placeholder: stylized (not measured), same order of magnitude as the existing hub entries (D-99, PROVISIONAL D-100); replace with the hub total"
+      - symbol: MSTR
+        collateral_usd: "2000000"
+        source: "UNVERIFIED placeholder: stylized (not measured), same order of magnitude as the existing hub entries (D-99, PROVISIONAL D-100); replace with the hub total"

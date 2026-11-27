@@ -14,7 +14,7 @@ import (
 // level has scenario, start, end, ticks, event_counts (event name to count) and
 // metrics; metrics has auctions (objects with asset, opened_at, cleared_at,
 // reference_price, orders, outcome, clearing_price, executed_quantity),
-// avg_discount_bp, bad_debt, fill_count, fill_notional, fill_volume,
+// avg_discount_bp, bad_debt, fill_count, fill_notional, fill_volume, fill_volume_usd,
 // highest_ltv_zero_bad_debt_bp and peak_queue (symbol to size). Money, price and
 // quantity values are the decimal strings of their types; instants are RFC 3339 UTC.
 func (r *Result) JSON() ([]byte, error) {
@@ -32,6 +32,7 @@ func (r *Result) JSON() ([]byte, error) {
 		"metrics": map[string]any{
 			"auctions": auctionDocs(m.Auctions), "avg_discount_bp": m.AvgDiscountBP, "bad_debt": m.BadDebt.String(),
 			"fill_count": m.FillCount, "fill_notional": m.FillNotional.String(), "fill_volume": m.FillVolume.String(),
+			"fill_volume_usd":              m.FillVolumeUSD.String(),
 			"highest_ltv_zero_bad_debt_bp": m.HighestLTVZeroBadDebtBP, "peak_queue": peak,
 		},
 	}
@@ -66,7 +67,7 @@ func auctionDocs(as []AuctionOutcome) []any {
 // Markdown renders the result as Markdown, deterministic like JSON. The first
 // line is "# Backtest report: <scenario>". Metrics are table rows of the form
 // "| <label> | <value> |" with the labels "Bad debt", "Fill count", "Fill volume",
-// "Fill notional", "Average discount (bp)", "Highest LTV with zero bad debt (bp)"
+// "Fill volume (USD)", "Fill notional", "Average discount (bp)", "Highest LTV with zero bad debt (bp)"
 // and one "Peak queue <SYMBOL>" row per asset in ascending symbol order. Auctions
 // follow under "## Auctions" as rows "| <asset> | <outcome> | <clearing price> |
 // <executed quantity> |" in order of opening.
@@ -76,7 +77,7 @@ func (r *Result) Markdown() ([]byte, error) {
 	fmt.Fprintf(&b, "# Backtest report: %s\n\n", r.Scenario)
 	fmt.Fprintf(&b, "Window %s to %s, %d ticks.\n\n", instant(r.Start), instant(r.End), r.Ticks)
 	b.WriteString("## Metrics\n\n| Metric | Value |\n| --- | --- |\n")
-	fmt.Fprintf(&b, "| Bad debt | %s |\n| Fill count | %d |\n| Fill volume | %s |\n| Fill notional | %s |\n", m.BadDebt, m.FillCount, m.FillVolume, m.FillNotional)
+	fmt.Fprintf(&b, "| Bad debt | %s |\n| Fill count | %d |\n| Fill volume | %s |\n| Fill volume (USD) | %s |\n| Fill notional | %s |\n", m.BadDebt, m.FillCount, m.FillVolume, m.FillVolumeUSD, m.FillNotional)
 	fmt.Fprintf(&b, "| Average discount (bp) | %d |\n| Highest LTV with zero bad debt (bp) | %d |\n", m.AvgDiscountBP, m.HighestLTVZeroBadDebtBP)
 	syms := make([]string, 0, len(m.PeakQueue))
 	for s := range m.PeakQueue {

@@ -10,7 +10,7 @@ calendar: testdata/calendars/nyse.yaml
 assets:
   - {symbol: NVDAx, chain: base, address: "0x00000000000000000000000000000000000000a2"}
 providers:
-  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "6500000.000000", api_key: key-prov-1}
+  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "6500000.000001", api_key: key-prov-1}
 venues:
   - {id: kamino-xstocks, api_key: key-kamino-xstocks}
   - {id: aave-v4-base-equities-hub, api_key: key-aave-v4-base-equities-hub}
@@ -283,19 +283,19 @@ opens:
   NVDAx:
     - {session: 2026-11-09, price: "173.065000"}
 positions:
-  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b0, asset: NVDAx, collateral: "8572.653236176596656665", debt: "800000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b1, asset: NVDAx, collateral: "8572.653236176596656665", debt: "840000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b2, asset: NVDAx, collateral: "8572.653236176596656665", debt: "880000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b3, asset: NVDAx, collateral: "8572.653236176596656665", debt: "920000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b4, asset: NVDAx, collateral: "8572.653236176596656665", debt: "960000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b0, asset: NVDAx, collateral: "5357.908272610372910415", debt: "500000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b1, asset: NVDAx, collateral: "5357.908272610372910415", debt: "525000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b2, asset: NVDAx, collateral: "5357.908272610372910415", debt: "550000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b3, asset: NVDAx, collateral: "5357.908272610372910415", debt: "575000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b4, asset: NVDAx, collateral: "5357.908272610372910415", debt: "600000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b0, asset: NVDAx, collateral: "8572.653236176596656666", debt: "800000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b1, asset: NVDAx, collateral: "8572.653236176596656666", debt: "840000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b2, asset: NVDAx, collateral: "8572.653236176596656666", debt: "880000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b3, asset: NVDAx, collateral: "8572.653236176596656666", debt: "920000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-NVDA-b4, asset: NVDAx, collateral: "8572.653236176596656666", debt: "960000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b0, asset: NVDAx, collateral: "5357.908272610372910416", debt: "500000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b1, asset: NVDAx, collateral: "5357.908272610372910416", debt: "525000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b2, asset: NVDAx, collateral: "5357.908272610372910416", debt: "550000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b3, asset: NVDAx, collateral: "5357.908272610372910416", debt: "575000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-NVDA-b4, asset: NVDAx, collateral: "5357.908272610372910416", debt: "600000.000000", lltv_bp: 6000}
 actions:
-  - {at: 2026-11-06T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: NVDAx, quantity: "17413.201885983711958850", discount_bp: 500, fee_bp: 10, window_start: 2026-11-06T21:00:00Z, window_end: 2026-11-09T14:30:00Z}
-  - {at: 2026-11-08T17:30:00Z, kind: submit_liquidation, ref: s-kamino-xstocks-NVDA-b4, venue: kamino-xstocks, position: kamino-xstocks-NVDA-b4, asset: NVDAx, quantity: "8572.653236176596656665", max_discount_bp: 1000}
-  - {at: 2026-11-08T17:30:00Z, kind: submit_liquidation, ref: s-aave-v4-base-equities-hub-NVDA-b4, venue: aave-v4-base-equities-hub, position: aave-v4-base-equities-hub-NVDA-b4, asset: NVDAx, quantity: "5357.908272610372910415", max_discount_bp: 1000}
-  - {at: 2026-11-09T01:15:00Z, kind: submit_liquidation, ref: s-kamino-xstocks-NVDA-b3, venue: kamino-xstocks, position: kamino-xstocks-NVDA-b3, asset: NVDAx, quantity: "8572.653236176596656665", max_discount_bp: 1000}
-  - {at: 2026-11-09T01:15:00Z, kind: submit_liquidation, ref: s-aave-v4-base-equities-hub-NVDA-b3, venue: aave-v4-base-equities-hub, position: aave-v4-base-equities-hub-NVDA-b3, asset: NVDAx, quantity: "5357.908272610372910415", max_discount_bp: 1000}
+  - {at: 2026-11-06T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: NVDAx, quantity: "17413.201885983711958852", discount_bp: 500, fee_bp: 10, window_start: 2026-11-06T21:00:00Z, window_end: 2026-11-09T14:30:00Z}
+  - {at: 2026-11-08T17:30:00Z, kind: submit_liquidation, ref: s-kamino-xstocks-NVDA-b4, venue: kamino-xstocks, position: kamino-xstocks-NVDA-b4, asset: NVDAx, quantity: "8572.653236176596656666", max_discount_bp: 1000}
+  - {at: 2026-11-08T17:30:00Z, kind: submit_liquidation, ref: s-aave-v4-base-equities-hub-NVDA-b4, venue: aave-v4-base-equities-hub, position: aave-v4-base-equities-hub-NVDA-b4, asset: NVDAx, quantity: "5357.908272610372910416", max_discount_bp: 1000}
+  - {at: 2026-11-09T01:15:00Z, kind: submit_liquidation, ref: s-kamino-xstocks-NVDA-b3, venue: kamino-xstocks, position: kamino-xstocks-NVDA-b3, asset: NVDAx, quantity: "8572.653236176596656666", max_discount_bp: 1000}
+  - {at: 2026-11-09T01:15:00Z, kind: submit_liquidation, ref: s-aave-v4-base-equities-hub-NVDA-b3, venue: aave-v4-base-equities-hub, position: aave-v4-base-equities-hub-NVDA-b3, asset: NVDAx, quantity: "5357.908272610372910416", max_discount_bp: 1000}

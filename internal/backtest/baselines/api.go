@@ -1,10 +1,12 @@
 package baselines
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/backtest/impact"
+	"github.com/EggsyOnCode/liqfacility/internal/backtest/runner"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 )
 
@@ -14,15 +16,18 @@ type Strategy string
 // The strategies.
 const (
 	StrategyA Strategy = "A"
-	StrategyB Strategy = "B"
-	StrategyC Strategy = "C"
-	StrategyD Strategy = "D"
-	StrategyE Strategy = "E"
+	// StrategyAPartial is Baseline A-partial (D-96, FR-BL-10): A's continuous
+	// mechanics with restore-to-target liquidation sizing at Morpho's LIF.
+	StrategyAPartial Strategy = "A-partial"
+	StrategyB        Strategy = "B"
+	StrategyC        Strategy = "C"
+	StrategyD        Strategy = "D"
+	StrategyE        Strategy = "E"
 )
 
-// All returns A, B, C, D, E in that order.
+// All returns A, A-partial, B, C, D, E in that order (D-96).
 func All() []Strategy {
-	return []Strategy{StrategyA, StrategyB, StrategyC, StrategyD, StrategyE}
+	return []Strategy{StrategyA, StrategyAPartial, StrategyB, StrategyC, StrategyD, StrategyE}
 }
 
 // IsValid reports whether s is one of the five strategies.
@@ -34,6 +39,8 @@ func (s Strategy) Label() string {
 	switch s {
 	case StrategyA:
 		return "A frozen feed"
+	case StrategyAPartial:
+		return "A-partial restore-to-target"
 	case StrategyB:
 		return "B blocked until open"
 	case StrategyC:
@@ -59,6 +66,9 @@ type Config struct {
 	HedgeCostBP shared.BasisPoints
 	// Gas is the fixed cost of one liquidation in USD (default zero).
 	Gas shared.Money
+	// TargetBufferBP is the buffer below the LLTV that A-partial restores a
+	// position to: LTV (LLTV - TargetBufferBP) (D-96, default 500, range 0..9999).
+	TargetBufferBP shared.BasisPoints
 }
 
 // DefaultConfig returns multiplier 1x, ParticipationBP 1000, StaticCapBP 6000,
@@ -70,6 +80,7 @@ func DefaultConfig() Config {
 		StaticCapBP:     mustBP(6000),
 		HedgeCostBP:     mustBP(0),
 		Gas:             shared.ZeroMoney(),
+		TargetBufferBP:  mustBP(500),
 	}
 }
 
@@ -95,7 +106,7 @@ func invalid(format string, args ...any) error {
 
 // Validate rejects (shared.ErrInvalidValue) an invalid multiplier, a
 // ParticipationBP outside 1..10000, a StaticCapBP outside 1..10000, an invalid
-// or negative Gas, and a zero-value Config.
+// or negative Gas, a TargetBufferBP outside 0..9999, and a zero-value Config.
 func (c Config) Validate() error {
 	switch {
 	case !c.Multiplier.IsValid():
@@ -106,6 +117,8 @@ func (c Config) Validate() error {
 		return invalid("static cap %d outside 1..10000", c.StaticCapBP.Value())
 	case !c.Gas.IsValid() || c.Gas.Sign() < 0:
 		return invalid("gas must be a non-negative amount")
+	case c.TargetBufferBP.Value() > shared.BasisPointsDenominator-1:
+		return invalid("target buffer %d outside 0..9999", c.TargetBufferBP.Value())
 	}
 	return nil
 }
@@ -139,15 +152,40 @@ type Outcome struct {
 	// HighestLTVZeroBadDebtBP is runner.HighestLTVZeroBadDebt over the positions
 	// with InitialLTVBP and the per-position bad debt (for D: the runner's figure).
 	HighestLTVZeroBadDebtBP int64
-	// BorrowerLoss is the penalty (seizedValue - repaid) plus the slippage (seizedValue - proceeds).
+	// BorrowerLoss is the penalty (seizedValue - repaid) [AMENDED D-94 (4): A, A-partial,
+	// C and E count the penalty only; slippage is the liquidator's cost. B adds the
+	// slippage (seizedValue - proceeds) because B sells into the market on the borrower's behalf].
 	BorrowerLoss shared.Money
 	// ProviderPnL is sum(proceeds - repaid - Gas - floor(seizedValue*HedgeCostBP/10000)); may be negative.
 	ProviderPnL shared.Money
 	// TimeToResolution is the instant of the last liquidation minus WindowStart; zero without liquidations.
 	TimeToResolution time.Duration
 	// Unresolved counts positions that were liquidatable at their strategy's decision
-	// instant but were not liquidated because the bonus did not exceed impact plus gas.
+	// instant but were not liquidated because the bonus did not exceed impact plus gas
+	// [AMENDED D-94 (5): for D, every request returned to the venue at the open whose
+	// position still has LTV above its LLTV at the Monday open price].
 	Unresolved int
+
+	// FillVolumeUSD is the fill volume in USD (D-97): for the baselines the seized
+	// value (quantity x reference price) summed over liquidations, for D the sum of
+	// quantity x fill price over legs. Never tokens summed across assets.
+	FillVolumeUSD shared.Money
+	// DebtRepaid is the debt repaid by the liquidations (for D the USDC paid by the legs).
+	DebtRepaid shared.Money
+	// LossPerRepaidBP is the borrower loss per dollar of debt repaid in basis points,
+	// floor(BorrowerLoss * 10000 / DebtRepaid); 0 when nothing was repaid (D-97).
+	LossPerRepaidBP int64
+	// UnresolvedExposure is the sum of PositionReport.Exposure over the unresolved
+	// positions, in USD x hours (D-97).
+	UnresolvedExposure shared.Money
+	// Positions is the per-position breakdown in input order (D-97, FR-BL-11).
+	Positions []runner.PositionReport
+}
+
+// DefaultHedgeSweep returns the hedging costs of the provider P&L sweep:
+// 0, 50 and 150 basis points of seized value (D-94, FR-BL-06).
+func DefaultHedgeSweep() []shared.BasisPoints {
+	return []shared.BasisPoints{mustBP(0), mustBP(50), mustBP(150)}
 }
 
 // unavailable is the Outcome of a strategy that cannot run on the input.
@@ -155,6 +193,95 @@ func unavailable(s Strategy, m impact.Multiplier, reason string) Outcome {
 	return Outcome{
 		Strategy: s, Multiplier: m, Unavailable: reason,
 		BadDebt: shared.ZeroMoney(), FillVolume: shared.ZeroQuantity(), FillNotional: shared.ZeroMoney(),
-		BorrowerLoss: shared.ZeroMoney(), ProviderPnL: shared.ZeroMoney(),
+		BorrowerLoss: shared.ZeroMoney(), ProviderPnL: shared.ZeroMoney(), FillVolumeUSD: shared.ZeroMoney(),
+		DebtRepaid: shared.ZeroMoney(), UnresolvedExposure: shared.ZeroMoney(),
 	}
+}
+
+// HedgeRow holds every strategy's Outcome at one hedging cost (D-94).
+type HedgeRow struct {
+	HedgeCostBP shared.BasisPoints
+	Outcomes    []Outcome
+}
+
+// HedgeSweep runs RunAll once per hedging cost at cfg.Multiplier, in the given
+// order (an empty list is shared.ErrInvalidValue). Only ProviderPnL differs
+// between rows (it is charged floor(seized value * hedge / 10000)); D is run once
+// and its Outcome is recomputed per hedging cost.
+func HedgeSweep(ctx context.Context, in Input, cfg Config, hedges []shared.BasisPoints) ([]HedgeRow, error) {
+	_, rows, err := SweepHedges(ctx, in, cfg, nil, hedges)
+	return rows, err
+}
+
+// SweepHedges runs the multiplier sweep (like Sweep, at cfg's hedging cost; skipped
+// when ms is empty) and the hedging sweep (like HedgeSweep, at cfg.Multiplier; skipped
+// when hedges is empty) with one facility run between them. Both lists empty is
+// shared.ErrInvalidValue.
+func SweepHedges(ctx context.Context, in Input, cfg Config, ms []impact.Multiplier, hedges []shared.BasisPoints) ([]SweepRow, []HedgeRow, error) {
+	if len(ms) == 0 && len(hedges) == 0 {
+		return nil, nil, invalid("empty multiplier and hedging cost lists")
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, nil, err
+	}
+	var res *runner.Result
+	if in.Scenario != nil {
+		r, err := runFacilityResult(ctx, in)
+		if err != nil {
+			return nil, nil, err
+		}
+		res = r
+	}
+	rows, err := sweepRows(in, cfg, ms, res)
+	if err != nil {
+		return nil, nil, err
+	}
+	hrows, err := hedgeRows(in, cfg, hedges, res)
+	return rows, hrows, err
+}
+
+// facilityAt is D's Outcome from a facility result under cfg; nil without a result.
+func facilityAt(res *runner.Result, cfg Config) (*Outcome, error) {
+	if res == nil {
+		return nil, nil
+	}
+	o, err := FacilityOutcome(res, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+func sweepRows(in Input, cfg Config, ms []impact.Multiplier, res *runner.Result) ([]SweepRow, error) {
+	d, err := facilityAt(res, cfg)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]SweepRow, 0, len(ms))
+	for _, m := range ms {
+		outs, err := runAllWith(in, cfg.WithMultiplier(m), d)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, SweepRow{Multiplier: m, Outcomes: outs})
+	}
+	return rows, nil
+}
+
+func hedgeRows(in Input, cfg Config, hedges []shared.BasisPoints, res *runner.Result) ([]HedgeRow, error) {
+	rows := make([]HedgeRow, 0, len(hedges))
+	for _, h := range hedges {
+		c := cfg
+		c.HedgeCostBP = h
+		d, err := facilityAt(res, c)
+		if err != nil {
+			return nil, err
+		}
+		outs, err := runAllWith(in, c, d)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, HedgeRow{HedgeCostBP: h, Outcomes: outs})
+	}
+	return rows, nil
 }

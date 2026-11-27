@@ -1,0 +1,25 @@
+# L16 (D-94 (5), D-97) test scenario, not a golden scenario: nothing can fill the request, so it is returned to the venue at the open.
+# Position 80 tokens, debt 5000, LLTV 75%: at the open price 80 the LTV is 7812 bp (above 7500). Submitted Sat 12:05Z, open Mon 14:30Z.
+name: l16_returned_to_venue
+description: "No commitment and no bids; the request is returned to the venue at the Monday open with the position still above its LLTV."
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+    - {at: 2026-02-07T12:00:00Z, price: "80"}
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "80"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+actions:
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "80", max_discount_bp: 1500}

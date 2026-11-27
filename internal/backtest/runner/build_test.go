@@ -197,8 +197,12 @@ func btCheckPositions(t *testing.T, sc *scenario.Scenario, w runner.Weekend) {
 	}
 	for i, d := range want {
 		p := sc.Positions[i]
+		// D-94: one rounding rule, the collateral quantity is rounded UP (runner.CollateralQuantity).
 		coll := new(big.Int).Mul(d.Collateral.Micros(), big.NewInt(1e18))
-		coll.Quo(coll, w.FriClose.Micros())
+		coll, rem := new(big.Int).QuoRem(coll, w.FriClose.Micros(), new(big.Int))
+		if rem.Sign() > 0 {
+			coll.Add(coll, big.NewInt(1))
+		}
 		wantColl := mustQuantity(t, coll)
 		if p.ID != fmt.Sprintf("%s-%s-b%d", d.Market, w.Symbol, d.Bucket) || p.Venue != d.Market || p.Asset != w.Symbol+"x" ||
 			p.Debt != d.Debt.String() || p.Collateral != wantColl || p.LLTVBP != 6000 {
@@ -246,7 +250,7 @@ func btCheckActions(t *testing.T, sc *scenario.Scenario, w runner.Weekend, pts [
 	if want := mustMoney(t, div); sc.Providers[0].Deposit != want {
 		t.Errorf("deposit %s, want %s", sc.Providers[0].Deposit, want)
 	}
-	// Liquidations: the first price point (after Start) at which LTV reaches the LLTV, ascending, ties in position order.
+	// Liquidations: the first price point (after Start) at which LTV exceeds the LLTV (D-94), ascending, ties in position order.
 	byRef := map[string]scenario.Action{}
 	for i, a := range sc.Actions[1:] {
 		if a.Kind != scenario.ActionSubmitLiquidation || a.MaxDiscountBP != 1000 {
@@ -268,7 +272,7 @@ func btCheckActions(t *testing.T, sc *scenario.Scenario, w runner.Weekend, pts [
 			lhs.Mul(lhs, big.NewInt(10_000))
 			rhs := new(big.Int).Mul(coll.Units(), price.Micros())
 			rhs.Mul(rhs, big.NewInt(p.LLTVBP))
-			if lhs.Cmp(rhs) >= 0 {
+			if lhs.Cmp(rhs) > 0 { // D-94: strictly above the LLTV (Morpho convention)
 				at = pt.At
 				break
 			}
@@ -332,10 +336,38 @@ func TestFR_BT_02_BuildOptionsChangeTheScenario(t *testing.T) {
 	if sc.Tick != 30*time.Second || sc.Actions[0].DiscountBP != 700 || sc.Actions[0].FeeBP != 20 || sc.Actions[1].MaxDiscountBP != 900 {
 		t.Errorf("options not applied: %+v", sc.Actions[:2])
 	}
+	// The commitment is floor(total x share / 10000) of the summed collateral (FR-BT-02). The
+	// summed total is not a multiple of 4 under the single round-up rule of D-94, so the 5000 bp
+	// commitment is floor(T/2) and the 2500 bp one floor(T/4): compare each with the total
+	// computed from the scenario positions rather than assuming one is exactly twice the other.
+	total := new(big.Int)
+	for _, p := range sc.Positions {
+		q, err := shared.ParseQuantity(p.Collateral)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total.Add(total, q.Units())
+	}
+	if total.Sign() == 0 {
+		t.Fatal("scenario has no collateral")
+	}
+	for _, c := range []struct {
+		label string
+		sc    *scenario.Scenario
+		share int64
+	}{{"5000 bp", sc, 5000}, {"default 2500 bp", def, 2500}} {
+		got, _ := shared.ParseQuantity(c.sc.Actions[0].Quantity)
+		want := new(big.Int).Mul(total, big.NewInt(c.share))
+		want.Quo(want, big.NewInt(10_000))
+		if got.Units().Cmp(want) != 0 {
+			t.Errorf("%s commitment %s, want floor(%s x %d / 10000)", c.label, got, total, c.share)
+		}
+	}
 	got, _ := shared.ParseQuantity(sc.Actions[0].Quantity)
 	was, _ := shared.ParseQuantity(def.Actions[0].Quantity)
-	if got.Units().Cmp(new(big.Int).Mul(was.Units(), big.NewInt(2))) != 0 {
-		t.Errorf("commitment %s, want twice %s", got, was)
+	twice := new(big.Int).Mul(was.Units(), big.NewInt(2))
+	if diff := new(big.Int).Sub(got.Units(), twice); diff.Sign() < 0 || diff.Cmp(big.NewInt(2)) > 0 {
+		t.Errorf("commitment %s is not within two units above twice %s", got, was)
 	}
 }
 

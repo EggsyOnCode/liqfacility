@@ -10,7 +10,7 @@ calendar: testdata/calendars/nyse.yaml
 assets:
   - {symbol: METAx, chain: base, address: "0x00000000000000000000000000000000000000a3"}
 providers:
-  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "2000000.000000", api_key: key-prov-1}
+  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "2000000.000001", api_key: key-prov-1}
 venues:
   - {id: kamino-xstocks, api_key: key-kamino-xstocks}
 prices:
@@ -282,10 +282,10 @@ opens:
   METAx:
     - {session: 2026-11-23, price: "591.715000"}
 positions:
-  - {venue: kamino-xstocks, id: kamino-xstocks-META-b0, asset: METAx, collateral: "1426.431780900078453747", debt: "400000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-META-b1, asset: METAx, collateral: "1426.431780900078453747", debt: "420000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-META-b2, asset: METAx, collateral: "1426.431780900078453747", debt: "440000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-META-b3, asset: METAx, collateral: "1426.431780900078453747", debt: "460000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-META-b4, asset: METAx, collateral: "1426.431780900078453747", debt: "480000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-META-b0, asset: METAx, collateral: "1426.431780900078453748", debt: "400000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-META-b1, asset: METAx, collateral: "1426.431780900078453748", debt: "420000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-META-b2, asset: METAx, collateral: "1426.431780900078453748", debt: "440000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-META-b3, asset: METAx, collateral: "1426.431780900078453748", debt: "460000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-META-b4, asset: METAx, collateral: "1426.431780900078453748", debt: "480000.000000", lltv_bp: 6000}
 actions:
-  - {at: 2026-11-20T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: METAx, quantity: "1783.039726125098067183", discount_bp: 500, fee_bp: 10, window_start: 2026-11-20T21:00:00Z, window_end: 2026-11-23T14:30:00Z}
+  - {at: 2026-11-20T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: METAx, quantity: "1783.039726125098067185", discount_bp: 500, fee_bp: 10, window_start: 2026-11-20T21:00:00Z, window_end: 2026-11-23T14:30:00Z}

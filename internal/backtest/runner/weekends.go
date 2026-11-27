@@ -59,6 +59,11 @@ type Weekend struct {
 	BoatsBars    int
 	SunBoatsVWAP shared.Price // zero Price when no boats data
 	Flags        []string     // the ';'-separated flags column, in file order
+	// Weeknight is true for a weeknight closure (D-99): FriDate is the close date,
+	// MonDate the next open date, WindowStart the regular close, WindowEnd the next regular open.
+	Weeknight bool
+	// Weekday is the weekday column of weeknights.csv ("Mon".."Thu"); empty for weekends.
+	Weekday string
 }
 
 // HasFlag reports whether flag is present.

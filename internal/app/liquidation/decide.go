@@ -36,8 +36,21 @@ func (s *Service) readInputs(ctx context.Context, venue shared.VenueID, pos shar
 	}
 	return &inputs{
 		obs:    liquidation.PriceObservation{Price: po.Price, ObservedAt: po.ObservedAt},
-		health: liquidation.PositionHealth{LTVBasisPoints: ltvBP(pv, po.Price), Debt: pv.Debt},
+		health: liquidation.PositionHealth{LTVBasisPoints: ltvBP(pv, po.Price), Debt: pv.Debt, Sizing: s.restoreSizing(pv)},
 	}
+}
+
+// restoreSizing is the fill sizing of D-95 (FR-LIQ-16) for the position, or nil
+// when it is off (no underwater line configured) or cannot apply (no collateral,
+// no LLTV, or a buffer that is not below the LLTV): the fill is then sized by D-28 alone.
+func (s *Service) restoreSizing(pv ports.PositionView) *liquidation.RestoreSizing {
+	cfg := s.env.Cfg
+	lltv := pv.LiquidationThreshold.Value()
+	buffer := int64(cfg.TargetBufferBP)
+	if cfg.UnderwaterLTVBP <= 0 || lltv < 1 || buffer < 0 || buffer >= lltv || !pv.Collateral.IsValid() || pv.Collateral.IsZero() {
+		return nil
+	}
+	return &liquidation.RestoreSizing{Collateral: pv.Collateral, LLTVBP: lltv, TargetBufferBP: buffer, UnderwaterLTVBP: int64(cfg.UnderwaterLTVBP)}
 }
 
 // ltvBP is the loan-to-value of the position at the reference price in basis

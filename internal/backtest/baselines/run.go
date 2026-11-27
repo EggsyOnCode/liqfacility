@@ -15,7 +15,11 @@ import (
 // noReference is the reason E (and D on a real weekend) cannot run without a perp-reconstructed reference.
 const noReference = "no perp-reconstructed reference"
 
-// Run runs strategy A, B, C or E on in. Strategy D, an invalid strategy, an
+// noBaselineInput is the reason the baselines are unavailable on an input without an impact curve (D still runs
+// when a scenario is attached): every baseline sells into the depth curve.
+const noBaselineInput = "no impact curve"
+
+// Run runs strategy A, A-partial, B, C or E on in. Strategy D, an invalid strategy, an
 // invalid Config, an invalid Input (no positions is allowed; invalid prices,
 // WindowEnd not after WindowStart, an invalid Curve) is shared.ErrInvalidValue.
 // E without a Path is shared.ErrNotFound. Mechanics are documented per strategy
@@ -45,22 +49,35 @@ func Run(s Strategy, in Input, cfg Config) (Outcome, error) {
 func planFor(s Strategy, in Input, cfg Config) (plan, error) {
 	full := int64(shared.BasisPointsDenominator)
 	switch s {
-	case StrategyA:
-		at := FeedResume(in.WindowStart)
-		return plan{decisions: []decision{{at, in.PriceAt(at)}}, sliceBP: full, positions: in.Positions}, nil
+	case StrategyA, StrategyAPartial:
+		return plan{decisions: resumedDecisions(in), sliceBP: full, positions: in.Positions, partial: s == StrategyAPartial}, nil
 	case StrategyB:
 		slices := (full + cfg.ParticipationBP.Value() - 1) / cfg.ParticipationBP.Value()
 		return plan{
 			decisions: []decision{{in.WindowEnd, in.MonOpen}}, sliceBP: cfg.ParticipationBP.Value(),
-			extra: time.Duration(slices-1) * time.Minute, positions: in.Positions,
+			extra: time.Duration(slices-1) * time.Minute, positions: in.Positions, slippageToBorrower: true,
 		}, nil
 	case StrategyC:
-		at := FeedResume(in.WindowStart)
+		at := in.resume()
 		pos, err := capDebts(in, cfg)
 		return plan{decisions: []decision{{at, in.PriceAt(at)}}, sliceBP: full, positions: pos}, err
 	default:
 		return continuousPlan(in)
 	}
+}
+
+// resumedDecisions are the decision instants of A and A-partial (D-94 (3), D-96): the
+// feed resumption (Sunday 20:00 ET) at the price then in force, then every path
+// point after it up to and including the window end, like E but at Morpho's LIF.
+func resumedDecisions(in Input) []decision {
+	at := in.resume()
+	ds := []decision{{at, in.PriceAt(at)}}
+	for _, p := range in.Path {
+		if p.At.After(at) && !p.At.After(in.WindowEnd) {
+			ds = append(ds, decision{p.At, p.Price})
+		}
+	}
+	return ds
 }
 
 // continuousPlan is Baseline E: every path point in the window is a decision instant.
@@ -109,11 +126,22 @@ func RunFacility(ctx context.Context, in Input, cfg Config) (Outcome, error) {
 	if err := ctx.Err(); err != nil {
 		return Outcome{}, err
 	}
-	res, err := runner.Run(ctx, in.Scenario, runner.Options{Root: in.Root})
+	res, err := runFacilityResult(ctx, in)
 	if err != nil {
 		return Outcome{}, err
 	}
 	return FacilityOutcome(res, cfg)
+}
+
+// runFacilityResult replays the input's scenario through the production services.
+func runFacilityResult(ctx context.Context, in Input) (*runner.Result, error) {
+	if in.Scenario == nil {
+		return nil, invalid("strategy D needs a scenario")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return runner.Run(ctx, in.Scenario, runner.Options{Root: in.Root})
 }
 
 // FacilityOutcome maps the facility's runner.Result to an Outcome: BadDebt,
@@ -153,12 +181,31 @@ func FacilityOutcome(res *runner.Result, cfg Config) (Outcome, error) {
 	for _, q := range m.PeakQueue {
 		peak = max(peak, q)
 	}
-	return Outcome{
+	o := Outcome{
 		Strategy: StrategyD, Multiplier: cfg.Multiplier, BadDebt: m.BadDebt, FillCount: m.FillCount,
 		FillVolume: m.FillVolume, FillNotional: m.FillNotional, AvgDiscountBP: m.AvgDiscountBP, PeakQueue: peak,
 		HighestLTVZeroBadDebtBP: m.HighestLTVZeroBadDebtBP, BorrowerLoss: lossMoney, ProviderPnL: pnl,
-		TimeToResolution: lastSettlement(res),
-	}, nil
+		TimeToResolution: lastSettlement(res), FillVolumeUSD: m.FillVolumeUSD, DebtRepaid: m.FillNotional,
+		LossPerRepaidBP: lossPerRepaidBP(loss, m.FillNotional.Micros()), Positions: m.Positions,
+	}
+	o.Unresolved, o.UnresolvedExposure, err = unresolvedOf(m.Positions)
+	return o, err
+}
+
+// unresolvedOf counts the positions still above their LLTV at the Monday open and sums their exposure (D-94 (5), D-97).
+func unresolvedOf(rows []runner.PositionReport) (int, shared.Money, error) {
+	n, sum := 0, shared.ZeroMoney()
+	for _, r := range rows {
+		if r.Status != runner.PositionUnresolved {
+			continue
+		}
+		var err error
+		if sum, err = sum.Add(r.Exposure); err != nil {
+			return 0, shared.Money{}, err
+		}
+		n++
+	}
+	return n, sum, nil
 }
 
 // lastSettlement is the time of the last LiquidationFilled or LiquidationAuctioned event after res.Start.
@@ -190,6 +237,7 @@ func RunAll(ctx context.Context, in Input, cfg Config) ([]Outcome, error) {
 // runAllWith runs the baselines and slots the facility outcome (when present) in place D.
 func runAllWith(in Input, cfg Config, facility *Outcome) ([]Outcome, error) {
 	var out []Outcome
+	scenarioOnly := !in.Curve.Asset().IsValid() && (facility != nil || (in.FriClose.IsValid() && in.MonOpen.IsValid()))
 	for _, s := range All() {
 		if s == StrategyD {
 			if facility != nil {
@@ -197,6 +245,10 @@ func runAllWith(in Input, cfg Config, facility *Outcome) ([]Outcome, error) {
 				d.Multiplier = cfg.Multiplier
 				out = append(out, d)
 			}
+			continue
+		}
+		if scenarioOnly {
+			out = append(out, unavailable(s, cfg.Multiplier, noBaselineInput))
 			continue
 		}
 		o, err := Run(s, in, cfg)
@@ -224,21 +276,6 @@ func Sweep(ctx context.Context, in Input, cfg Config, ms []impact.Multiplier) ([
 	if len(ms) == 0 {
 		return nil, invalid("empty multiplier list")
 	}
-	var d *Outcome
-	if in.Scenario != nil {
-		o, err := RunFacility(ctx, in, cfg)
-		if err != nil {
-			return nil, err
-		}
-		d = &o
-	}
-	rows := make([]SweepRow, 0, len(ms))
-	for _, m := range ms {
-		outs, err := runAllWith(in, cfg.WithMultiplier(m), d)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, SweepRow{Multiplier: m, Outcomes: outs})
-	}
-	return rows, nil
+	rows, _, err := SweepHedges(ctx, in, cfg, ms, nil)
+	return rows, err
 }

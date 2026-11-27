@@ -86,6 +86,8 @@ var assetAddresses = map[string]string{
 	"TSLA": "0x00000000000000000000000000000000000000a1",
 	"NVDA": "0x00000000000000000000000000000000000000a2",
 	"META": "0x00000000000000000000000000000000000000a3",
+	"COIN": "0x00000000000000000000000000000000000000a4",
+	"MSTR": "0x00000000000000000000000000000000000000a5",
 }
 
 const (
@@ -122,8 +124,7 @@ const (
 //     post_commitment {At: Start, Ref "c1", Provider "prov-1", Quantity Q,
 //     DiscountBP, FeeBP, WindowStart: w.WindowStart, WindowEnd: w.WindowEnd};
 //     then, per position in position order, at the first price point after Start
-//     whose price p satisfies debt*1e18*10000 >= collateral(units)*p(micros)*lltvBP
-//     (integer arithmetic), one submit_liquidation {At: that instant, Ref
+//     whose price makes Liquidatable true (LTV strictly above the LLTV, D-94), one submit_liquidation {At: that instant, Ref
 //     "s-"+position ID, Venue, Position, Asset, Quantity: the full collateral,
 //     MaxDiscountBP}. A position that never satisfies it gets no action. Ties at
 //     one instant keep position order.
@@ -141,8 +142,12 @@ func BuildScenario(w Weekend, path PerpPath, pf PositionsFile, opts BuildOptions
 		return nil, err
 	}
 	fri := w.FriDate.Format("2006-01-02")
+	prefix := "real_"
+	if w.Weeknight {
+		prefix = "weeknight_"
+	}
 	sc := &scenario.Scenario{
-		Name: "real_" + w.Symbol + "_" + fri, Description: describe(w),
+		Name: prefix + w.Symbol + "_" + fri, Description: describe(w),
 		Start: w.WindowStart.Add(-6 * time.Hour), End: w.WindowEnd.Add(time.Hour), Tick: opts.Tick, Calendar: opts.Calendar,
 		Assets: []scenario.Asset{{Symbol: w.Symbol + "x", Chain: "base", Address: addr}},
 	}
@@ -171,7 +176,11 @@ func describe(w Weekend) string {
 	if gap < 0 {
 		gap, sign = -gap, "-"
 	}
-	return fmt.Sprintf("Real weekend %s %s to %s: perp-reconstructed reference path, official Monday open %s, Monday gap %s%d.%04d%%.",
+	kind := "weekend"
+	if w.Weeknight {
+		kind = "weeknight closure"
+	}
+	return fmt.Sprintf("Real "+kind+" %s %s to %s: perp-reconstructed reference path, official Monday open %s, Monday gap %s%d.%04d%%.",
 		w.Symbol, w.FriDate.Format("2006-01-02"), w.MonDate.Format("2006-01-02"), w.MonOpen, sign, gap/10_000, gap%10_000)
 }
 
@@ -188,13 +197,11 @@ func addPositions(sc *scenario.Scenario, w Weekend, pf PositionsFile, derived []
 		if d.Asset != w.Symbol {
 			continue
 		}
-		units := new(big.Int).Mul(d.Collateral.Micros(), big.NewInt(weiPerToken))
-		units.Quo(units, w.FriClose.Micros())
-		coll, err := shared.NewQuantity(units)
+		coll, err := CollateralQuantity(d.Collateral, w.FriClose)
 		if err != nil {
 			return nil, err
 		}
-		total.Add(total, units)
+		total.Add(total, coll.Units())
 		if !seen[d.Market] {
 			seen[d.Market] = true
 			sc.Venues = append(sc.Venues, scenario.Venue{ID: d.Market, APIKey: "key-" + d.Market})
@@ -257,7 +264,7 @@ func buildActions(sc *scenario.Scenario, w Weekend, asset string, qty *big.Int, 
 }
 
 // breachInstant is the first price point after the first whose price puts the
-// position's LTV at or above its LLTV: debt*1e18*1e4 >= collateral*price*lltv.
+// position's LTV strictly above its LLTV (Liquidatable, D-94).
 func breachInstant(p scenario.Position, pts []scenario.PricePoint) (time.Time, bool, error) {
 	coll, err := shared.ParseQuantity(p.Collateral)
 	if err != nil {
@@ -267,16 +274,20 @@ func breachInstant(p scenario.Position, pts []scenario.PricePoint) (time.Time, b
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	lhs := new(big.Int).Mul(debt.Micros(), big.NewInt(weiPerToken))
-	lhs.Mul(lhs, big.NewInt(bpDenominator))
+	lltv, err := shared.NewBasisPoints(p.LLTVBP)
+	if err != nil {
+		return time.Time{}, false, err
+	}
 	for _, pt := range pts[1:] {
 		price, err := shared.ParsePrice(pt.Price)
 		if err != nil {
 			return time.Time{}, false, err
 		}
-		rhs := new(big.Int).Mul(coll.Units(), price.Micros())
-		rhs.Mul(rhs, big.NewInt(p.LLTVBP))
-		if lhs.Cmp(rhs) >= 0 {
+		liq, err := Liquidatable(coll, debt, lltv, price)
+		if err != nil {
+			return time.Time{}, false, err
+		}
+		if liq {
 			return pt.At, true, nil
 		}
 	}

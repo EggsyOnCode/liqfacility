@@ -1,0 +1,28 @@
+# L16 (D-95, FR-LIQ-16, D-97) test scenario, not a golden scenario: one position is restored to LLTV - 500 bp.
+# Position: 80 tokens, debt 5000, LLTV 75%. Saturday price 80 (LTV 78.125%); the commitment discount is 5% so the
+# fill price is 76. Target LTV 70%: q = (5000 - 0.7*80*80) / (76 - 0.7*80) = 520 / 20 = 26 tokens sold for 1976.
+# After the fill the position holds 54 tokens against a debt of 3024: 3024 / (54*80) = 70.00%.
+name: l16_restore_sizing
+description: One position restored to 70% LTV by selling 26 of 80 tokens.
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+    - {at: 2026-02-07T12:00:00Z, price: "80"}
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "80"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+actions:
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "80", max_discount_bp: 1500}

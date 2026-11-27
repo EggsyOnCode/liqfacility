@@ -10,7 +10,7 @@ calendar: testdata/calendars/nyse.yaml
 assets:
   - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
 providers:
-  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "8500000.000000", api_key: key-prov-1}
+  - {id: prov-1, display_name: "Provider 1", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "8500000.000001", api_key: key-prov-1}
 venues:
   - {id: kamino-xstocks, api_key: key-kamino-xstocks}
   - {id: aave-v4-base-equities-hub, api_key: key-aave-v4-base-equities-hub}
@@ -283,15 +283,15 @@ opens:
   TSLAx:
     - {session: 2026-11-23, price: "374.735000"}
 positions:
-  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b0, asset: TSLAx, collateral: "6940.026603435313168700", debt: "1200000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b1, asset: TSLAx, collateral: "6940.026603435313168700", debt: "1260000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b2, asset: TSLAx, collateral: "6940.026603435313168700", debt: "1320000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b3, asset: TSLAx, collateral: "6940.026603435313168700", debt: "1380000.000000", lltv_bp: 6000}
-  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b4, asset: TSLAx, collateral: "6940.026603435313168700", debt: "1440000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b0, asset: TSLAx, collateral: "2891.677751431380486958", debt: "500000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b1, asset: TSLAx, collateral: "2891.677751431380486958", debt: "525000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b2, asset: TSLAx, collateral: "2891.677751431380486958", debt: "550000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b3, asset: TSLAx, collateral: "2891.677751431380486958", debt: "575000.000000", lltv_bp: 6000}
-  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b4, asset: TSLAx, collateral: "2891.677751431380486958", debt: "600000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b0, asset: TSLAx, collateral: "6940.026603435313168701", debt: "1200000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b1, asset: TSLAx, collateral: "6940.026603435313168701", debt: "1260000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b2, asset: TSLAx, collateral: "6940.026603435313168701", debt: "1320000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b3, asset: TSLAx, collateral: "6940.026603435313168701", debt: "1380000.000000", lltv_bp: 6000}
+  - {venue: kamino-xstocks, id: kamino-xstocks-TSLA-b4, asset: TSLAx, collateral: "6940.026603435313168701", debt: "1440000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b0, asset: TSLAx, collateral: "2891.677751431380486959", debt: "500000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b1, asset: TSLAx, collateral: "2891.677751431380486959", debt: "525000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b2, asset: TSLAx, collateral: "2891.677751431380486959", debt: "550000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b3, asset: TSLAx, collateral: "2891.677751431380486959", debt: "575000.000000", lltv_bp: 6000}
+  - {venue: aave-v4-base-equities-hub, id: aave-v4-base-equities-hub-TSLA-b4, asset: TSLAx, collateral: "2891.677751431380486959", debt: "600000.000000", lltv_bp: 6000}
 actions:
-  - {at: 2026-11-20T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: TSLAx, quantity: "12289.630443583367069572", discount_bp: 500, fee_bp: 10, window_start: 2026-11-20T21:00:00Z, window_end: 2026-11-23T14:30:00Z}
+  - {at: 2026-11-20T15:00:00Z, kind: post_commitment, ref: c1, provider: prov-1, asset: TSLAx, quantity: "12289.630443583367069575", discount_bp: 500, fee_bp: 10, window_start: 2026-11-20T21:00:00Z, window_end: 2026-11-23T14:30:00Z}

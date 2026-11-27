@@ -31,6 +31,7 @@ liquidation:
   default_discount_cap_bp: 5000     # D-27
   discount_cap_bp_by_market: {}     # D-27; a Morpho cap is at most 1 - LLTV
   underwater_ltv_bp: 10000          # D-27: LTV at or above this is underwater
+  target_buffer_bp: 500             # D-95, FR-LIQ-16: a fill restores LTV to LLTV - this buffer
 
 auction:
   duration: 15m                     # FR-AUC-02; must equal the Reopening phase length
@@ -91,6 +92,9 @@ backtest:
   stress_top_up_bp: 300                      # D-35: 3%
   baseline_b_participation_bp: 1000          # D-34: 10%
   positions_file: testdata/weekends/positions.yaml
+  hedge_cost_sweep_bp: [0, 50, 150]          # D-94: hedging cost, bp of seized value
+  lltv_sweep_bp: [6000, 7000, 7500, 8000, 8500]   # D-98
+  lltv_sweep_spread_bp: 1000                 # D-98: the book spans LLTV-1000bp .. LLTV
   ltv:                                       # D-36
     start_bp: 5000
     end_bp: 0                                # 0 = each market's maximum LTV

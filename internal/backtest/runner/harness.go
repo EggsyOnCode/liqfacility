@@ -67,6 +67,12 @@ type Metrics struct {
 	// HighestLTVZeroBadDebtBP is HighestLTVZeroBadDebt over the scenario's
 	// positions, each at its LTV under the price in force at Start.
 	HighestLTVZeroBadDebtBP int64
+	// FillVolumeUSD is the fill volume in USD, the sum over legs of
+	// floor(quantity * leg price) (D-97). Token quantities are never summed across assets.
+	FillVolumeUSD shared.Money
+	// Positions is the per-position breakdown of the scenario's positions in
+	// scenario order (D-97, FR-BL-11); see PositionReport.
+	Positions []PositionReport
 }
 
 // Result is the outcome of one run.

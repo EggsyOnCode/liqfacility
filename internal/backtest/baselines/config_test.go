@@ -9,19 +9,19 @@ import (
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 )
 
-func TestFR_BL_07_StrategiesAreFiveInOrderWithLabels(t *testing.T) {
+func TestFR_BL_07_StrategiesAreSixInOrderWithLabels(t *testing.T) {
 	got := baselines.All()
-	want := []baselines.Strategy{"A", "B", "C", "D", "E"}
-	if len(got) != 5 {
+	want := []baselines.Strategy{"A", "A-partial", "B", "C", "D", "E"} // D-96: A-partial is a sixth strategy
+	if len(got) != 6 {
 		t.Fatalf("All() = %v", got)
 	}
-	labels := []string{"A frozen feed", "B blocked until open", "C static LTV cap", "D facility", "E 24/7 continuous"}
+	labels := []string{"A frozen feed", "A-partial restore-to-target", "B blocked until open", "C static LTV cap", "D facility", "E 24/7 continuous"}
 	for i, s := range want {
 		if got[i] != s || !s.IsValid() || s.Label() != labels[i] {
 			t.Errorf("strategy %d: %q valid=%v label=%q", i, got[i], s.IsValid(), s.Label())
 		}
 	}
-	if baselines.Strategy("F").IsValid() || baselines.Strategy("").IsValid() || baselines.Strategy("a").IsValid() {
+	if baselines.Strategy("a-partial").IsValid() || baselines.Strategy("A-Partial").IsValid() || baselines.Strategy("F").IsValid() || baselines.Strategy("").IsValid() || baselines.Strategy("a").IsValid() {
 		t.Error("unknown strategies must be invalid")
 	}
 	if baselines.Strategy("F").Label() != "" {
