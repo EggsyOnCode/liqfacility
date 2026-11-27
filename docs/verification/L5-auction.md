@@ -1,29 +1,27 @@
-# L5-auction verification (independent verifier, round 2)
+# L5-auction verification (independent verifier, round 3)
 
-Verdict: FAIL on one gate (test_integrity at HEAD). Behaviour, CI, trace and mutation are green.
+Verdict: PASS. All gates hold at HEAD 72298ad with a clean working tree.
 
 ## Commands and results
-- `git merge --no-edit main`: already up to date. HEAD at verification: 884d92c (red-fix round 1), on top of b14dc0e and red commit caad8b3.
-- Worktree state: the index holds UNCOMMITTED staged changes (A invariants_keep_test.go, M invariants_test.go re-adding `func invNoStep`, D three committed rapid `.fail` files). `make ci` ran against that working tree, not against HEAD.
-- `make ci` (working tree): fmt, vet, lint, staticcheck, arch, trace, nofloat, gates-selftest, forge all OK. First run failed in `make cover` on TestNFR_09 (best 68 ms under -race while load average was ~7 from other lanes); re-run: auction 97.6% coverage, all gates OK. In isolation under -race: best 21.8 to 27.1 ms (3 runs); benchmark 5.4 ms/op (NFR-09 OK, but see issue 2).
+- `git merge --no-edit main`: already up to date. `git status` clean before and after all runs.
+- `make ci` (HEAD): exit 0 (fmt, vet, lint, staticcheck, test, cover, arch, trace, nofloat, gates-selftest, forge).
 - `STAGE=L5-auction make trace`: OK, 11 of 11 IDs covered.
-- `scripts/gates/test_integrity.sh caad8b3 HEAD` (first red commit to HEAD): FAIL (rc=1), invariants_test.go modified: commit 884d92c deleted `func invNoStep(*rapid.T, *invModel, *Auction) {}` from the red-authored file. The other 8 test files are reported as added after caad8b3 (allowed, D-91). `test_integrity.sh caad8b3^ HEAD` passes only because the file is "added" in that range.
-- Mutation (`scripts/gates/mutation.sh ./internal/domain/auction`, workers 2, test-cpu 2, timeout-coeff 20): killed 103, lived 0, not covered 8, timed out 0, efficacy 100%, mutator coverage 92.8%. `make mutation` over all of internal/domain: killed 456, lived 0, efficacy 100%.
+- `scripts/gates/test_integrity.sh caad8b3 HEAD` (first red commit to HEAD): OK, no test file changed (the other test files are additions, allowed by D-91). The round-2 failure (invNoStep removal, `.fail` files) is fixed in 72298ad.
+- Mutation (`scripts/gates/mutation.sh ./internal/domain/auction`, workers 2, test-cpu 2, timeout-coeff 20, gremlins from the main checkout's .tools/bin): killed 103, lived 0, not covered 8, timed out 0, efficacy 100%, mutator coverage 92.79%.
+- NFR-09: `TestNFR_09_ClearUnder50msWith10000Orders` under -race, 3 runs: best 21.8 to 22.0 ms (bound 50 ms, now best of 15 runs). `BenchmarkNFR_09_Clear`: about 5.0 ms/op.
 - Frozen packages (`git diff main --stat` on domain/shared, domain/events, ports, app, contracts/src/interfaces): empty.
 
 ## Requirement review (code read)
-- FR-AUC-01/03: floor = ref x (10000 - d)/10000 rounded UP (D-13); zero floor rejected (D-L5-02); one auction per asset; Scheduled -> Collecting -> Cleared guarded by ErrInvalidTransition.
-- FR-AUC-02/D-66d: Indicative computed on read from bids placed at or before the last interval boundary; no stored state.
-- FR-AUC-04: bid requires freeEscrow >= Notional(qty, limit, RoundUp) (D-L5-03); ErrInsufficientEscrow; duplicates ErrConflict.
-- FR-AUC-05: max executed quantity, then min imbalance, then closest to reference, equidistant -> lower (D-L5-07); mutation 100% supports it.
-- FR-AUC-06/07/08, D-56, D-46/D-49: sells in queue order, bids by limit desc then arrival; deterministic fill IDs; Unfilled in original order; zero-fill reasons no_orders/no_bids/no_crossing; BidOutcome per bid; D-62 zero Money/Quantity used.
-- D-68: Withdraw during Collecting emits AuctionOrderWithdrawn; unknown request ErrNotFound.
-- Determinism: no time.Now, rand, float or goroutines in non-test code; event IDs derive from auction id and sequence.
+- FR-AUC-01/03: floor = reference x (10000 - max discount)/10000 rounded up (D-13); one auction per asset; Scheduled -> Collecting -> Cleared guarded by ErrInvalidTransition.
+- FR-AUC-02/D-66d: Indicative computed on read, no stored state.
+- FR-AUC-04: bid needs escrow input covering notional (rounded up); ErrInsufficientEscrow; duplicates ErrConflict.
+- FR-AUC-05: max executed quantity, then min imbalance, then closest to reference; mutation 100% supports it.
+- FR-AUC-06/07/08, D-56, D-46/D-49: sells in queue order, bids by limit then arrival; deterministic fill IDs; unfilled in original order; zero-fill reasons; BidOutcome per bid.
+- D-68: Withdraw during Collecting emits AuctionOrderWithdrawn.
+- Determinism: no wall clock, rand, float or goroutines in non-test code.
 
-## Issues
-1. test_integrity FAIL at HEAD: 884d92c modified red-authored invariants_test.go (removed invNoStep). The staged-but-uncommitted state restores it and adds invariants_keep_test.go to keep staticcheck U1000 quiet; commit exactly that (restore invariants_test.go byte-identical to caad8b3, commit invariants_keep_test.go, delete the committed rapid `.fail` files under internal/domain/auction/testdata) and re-run `test_integrity.sh caad8b3 HEAD`. This is a defect in how the red test file was handled, not in the implementation.
-2. TestNFR_09_ClearUnder50msWith10000Orders is load-sensitive: failed once inside `make cover` (best 68 ms under -race at load ~7) even with best-of-9. Passes in isolation (22 to 27 ms under -race). Consider a looser bound under the race detector or a quieter measurement; test-author call.
-3. Provisional decisions D-L5-01..07 need orchestrator confirmation (notably D-L5-07 int64 price range limit, D-L5-02, equidistant tie to lower price).
-4. Nothing from the working tree's staged changes is committed; the lane must commit them before merge.
+## Issues (non-blocking)
+1. Provisional decisions D-L5-01..07 (notably D-L5-07 int64 price range limit, equidistant tie to the lower price) need orchestrator confirmation.
+2. NFR-09 test was load-sensitive in an earlier round; it now uses best of 15 and a race slowdown factor. Passes with wide margin in isolation.
 
-testDefects: invariants_test.go modified after red commit (invNoStep removal), see issue 1; NFR-09 test load sensitivity, see issue 2.
+testDefects: none.
