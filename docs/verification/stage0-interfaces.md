@@ -60,3 +60,21 @@ One short decision batch (D-67 for R3-1, D-68 for R3-2). No frozen signature has
 - `make ci` with `PATH=$HOME/.gvm/gos/go1.24.6/bin:$PATH`: exit 0.
 - Read in full: `internal/app/services.go`, `internal/ports/{settlement,venue,repos,uow,market,ids}.go`, `internal/domain/events/{event,events}.go` (all flow events), `docs/decisions.md`, the FR-COM, FR-LIQ and FR-AUC rows of `docs/srs.md`.
 - grep sweeps for `Trigger`, return-to-venue handling, ID generation and determinism hazards.
+
+# Round 4 (final)
+
+Reviewed commit 245317b (D-67, D-68, D-69) on main 52c8b55.
+
+| Item | Result |
+|---|---|
+| R3-1 return to venue: rule, owner, order | resolved. D-67 states the state-based rule, Liquidation as owner (phase handler and every requeue path), and the Tick order, repeated in the `Scheduler.Tick` doc, `LiquidationReturnedToVenue`, `SettlementFailed`, `FillRefused`, FR-LIQ-11 and the state diagram. No signature change. |
+| R3-2 cure/cancel after clear | resolved. D-68 option (a), documented on `Cure` and `Cancel`, FR-LIQ-08, FR-LIQ-12. No signature change. |
+| Round 3 minor notes (price at decision, informational instruction price, Tick order) | resolved by D-69 and the doc edits. |
+
+Re-scan: frozen packages (events, ports, app interfaces, shared, contracts/src/interfaces) were only touched in comments by 245317b. No new need for a frozen-interface change found for schedule, capacity, liquidation, escrow, auction, contracts or impact lanes.
+
+Minor, non-blocking: the srs decision index lists D-67..D-69 before D-66; the interim `LiquidationQueued` followed by return at the Open sweep (D-67 d) should be covered by an L3 test; `AuctionRepo.Open` is keyed by asset, so Cure/Cancel must find the request inside that auction's orders (lane-local).
+
+`make ci` (go 1.24.6): passes, gates selftest OK, forge fmt and forge test pass.
+
+Verdict: pass. Lanes can proceed.
