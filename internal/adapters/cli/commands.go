@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"net/url"
+	"os"
 	"strings"
 )
 
@@ -209,14 +211,22 @@ func reconciliationReport(e *exec, args []string) error {
 }
 
 func backtestRun(e *exec, args []string) error {
-	p, err := parseArgs("backtest run", spec{positional: true}, args)
+	p, err := parseArgs("backtest run", spec{positional: true, optional: []string{"o"}}, args)
 	if err != nil {
 		return err
 	}
 	if e.env.Runner == nil {
 		return ErrNotWired
 	}
-	return e.env.Runner.Backtest(e.ctx, strings.TrimSpace(p.pos), e.env.Stdout)
+	scenario := strings.TrimSpace(p.pos)
+	if p.flags["o"] == "" {
+		return e.env.Runner.Backtest(e.ctx, scenario, e.env.Stdout)
+	}
+	var report bytes.Buffer
+	if err := e.env.Runner.Backtest(e.ctx, scenario, &report); err != nil {
+		return err
+	}
+	return os.WriteFile(p.flags["o"], report.Bytes(), 0o600)
 }
 
 func benchRun(e *exec, args []string) error {

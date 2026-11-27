@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -94,7 +95,20 @@ type Result struct {
 // failure or a failing Scheduler.Tick is returned wrapped. The scenario is not
 // modified.
 func Run(ctx context.Context, sc *scenario.Scenario, opts Options) (*Result, error) {
-	panic("unimplemented")
+	if sc == nil {
+		return nil, fmt.Errorf("%w: nil scenario", shared.ErrInvalidValue)
+	}
+	d, err := newDriver(sc, opts)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.setup(ctx); err != nil {
+		return nil, err
+	}
+	if err := d.loop(ctx); err != nil {
+		return nil, err
+	}
+	return d.result(ctx)
 }
 
 // PositionOutcome is one scenario position for HighestLTVZeroBadDebt.
@@ -109,4 +123,18 @@ type PositionOutcome struct {
 // position with an LTV at or below L has bad debt: with no bad debt at all it
 // is the largest LTV; otherwise it is the largest LTV strictly below the
 // smallest LTV that has bad debt, or 0 when there is none. No positions give 0.
-func HighestLTVZeroBadDebt(positions []PositionOutcome) int64 { panic("unimplemented") }
+func HighestLTVZeroBadDebt(positions []PositionOutcome) int64 {
+	lowestBad, anyBad := int64(0), false
+	for _, p := range positions {
+		if p.BadDebt.Sign() > 0 && (!anyBad || p.LTVBP < lowestBad) {
+			lowestBad, anyBad = p.LTVBP, true
+		}
+	}
+	var best int64
+	for _, p := range positions {
+		if (!anyBad || p.LTVBP < lowestBad) && p.LTVBP > best {
+			best = p.LTVBP
+		}
+	}
+	return best
+}

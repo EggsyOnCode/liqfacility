@@ -23,7 +23,7 @@ STATICCHECK_VERSION   := 2025.1.1
 GREMLINS_VERSION      := v0.5.0
 ABIGEN_VERSION        := v1.15.11
 
-.PHONY: gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools
+.PHONY: backtest-determinism gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools
 
 ci: fmt-check vet lint staticcheck test cover arch trace nofloat gates-selftest forge-fmt forge-test
 
@@ -83,3 +83,12 @@ tools:
 	GOBIN=$(CURDIR)/.tools/bin go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
 	GOBIN=$(CURDIR)/.tools/bin go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)
 	GOBIN=$(CURDIR)/.tools/bin go install github.com/ethereum/go-ethereum/cmd/abigen@$(ABIGEN_VERSION)
+
+# FR-BT-04: two liqctl backtest runs of one scenario must produce identical bytes.
+BT_SCENARIO ?= testdata/scenarios/03_severe_shock.yaml
+backtest-determinism:
+	go build -o .tools/liqctl-bt ./cmd/liqctl
+	.tools/liqctl-bt backtest run $(BT_SCENARIO) -o backtest-determinism-a.out
+	.tools/liqctl-bt backtest run $(BT_SCENARIO) -o backtest-determinism-b.out
+	cmp backtest-determinism-a.out backtest-determinism-b.out
+	@echo "backtest-determinism: identical"
