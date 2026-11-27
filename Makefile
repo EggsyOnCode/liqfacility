@@ -72,6 +72,7 @@ forge-fmt:
 	cd contracts && forge fmt --check
 
 forge-test:
+	@# runs `forge test` twice (non-fork, then fork tests against a local anvil --load-state): see scripts/fork/forge-test.sh
 	scripts/fork/forge-test.sh
 
 # --ir-minimum is required: plain `forge coverage` fails with stack-too-deep in RefVenue.
