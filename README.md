@@ -23,6 +23,20 @@ Agent rules are in `CLAUDE.md`.
 - `internal/archtest`: enforces the dependency rules of SRS section 6.3.
 - `contracts/`: Foundry project. `scripts/gates/`: the CI gate scripts.
 
+## Contracts and the trust model
+
+`contracts/src` holds the reference venue (`RefVenue`), `FacilityEscrow`, `PhaseOracle`, a
+replay price oracle and mocks (stock token with an optional transfer allowlist, USDC).
+
+**Single operator trust assumption (MVP).** `FacilityEscrow` and `PhaseOracle` are instructed by
+a single operator key. The operator can lock and unlock providers' funds, register venues and
+settle fills; it can publish a phase that blocks open-market liquidation and mark positions
+queued. Trustless limits stay on-chain: providers withdraw their free balance at any time,
+locked funds leave only through `settleFill` to a registered venue at or above the oracle
+floor, a fill ID settles at most once, and phases and queue marks expire at their `validUntil`.
+A compromised operator cannot withdraw providers' funds to itself. A multisig or governance
+operator replaces the single key before production.
+
 ## Running the checks
 
 Prerequisites: Go 1.24.6 via gvm (`~/.gvm/gos/go1.24.6`), Foundry in `~/.foundry/bin`
@@ -47,6 +61,13 @@ make ci      # everything below except mutation
   the test author's red commit and the implementer's green commit.
 
 No remote is configured; nothing in this repository pushes anywhere.
+
+## Contract coverage
+
+Run `make forge-cover` (`cd contracts && forge coverage --ir-minimum --report summary`).
+`--ir-minimum` is required: plain `forge coverage` fails with "stack too deep" in RefVenue.
+Line coverage on src (excluding mocks): FacilityEscrow 100%, PhaseOracle 100%,
+RefVenue 99.4%, SafeTransfer 90%.
 
 ## Trust assumptions
 
