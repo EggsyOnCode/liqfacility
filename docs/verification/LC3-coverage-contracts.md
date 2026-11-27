@@ -27,3 +27,21 @@ Verdict: FAIL (one gate defect, in red-authored test files; the implementation i
 1. `make ci` red at forge-fmt because the red-authored test files are not forge-fmt formatted. The implementer may not modify them (test_integrity); the test author must reformat (`cd contracts && forge fmt test/PhaseOracleCoverage.t.sol test/RefVenueCoverage.t.sol`) in a red-fix commit, then rerun make ci.
 
 No other defects found.
+
+---
+
+# Round 2 (verifier, HEAD af670ce)
+
+Verdict: PASS.
+
+- git status --porcelain: clean before this report.
+- make ci: exit 0 (forge-fmt now clean; forge-test 65 fork tests passed).
+- STAGE=LC3-coverage-contracts make trace: OK, 2 of 2 IDs covered.
+- scripts/gates/test_integrity.sh: ff7209b..HEAD reports the two test files modified, because the range contains the test author's `red-fix: 565e55f` (formatting only: removal of underscore literals, one wrapped line; D-91 allows red-fix by a test author). ff7209b..02d21e4 (implementation) OK, 565e55f..HEAD OK. contracts/src untouched after 02d21e4.
+- forge fmt --check: clean. forge test (non-fork): 224 passed, 0 failed.
+- forge coverage --ir-minimum --no-match-path 'test/fork/*': PhaseOracle.sol 100% lines/statements/branches/funcs; RefVenue.sol 99.46% lines (183/184), 98.10% statements, 84.62% branches, 100% funcs.
+- make mutation: not applicable (Solidity lane, skipped per brief).
+- Frozen surfaces: this branch is behind stage6/coverage (LC1 merged there since), so compared against the merge-base 32fd65a: no diff in internal/domain/shared, events, ports, contracts/src/interfaces, internal/domain/coverage. ABI unchanged. No `nolint` added.
+- Requirements re-read: FR-COV-07 and FR-COV-08 implemented as in round 1 (fail-safe expiry, base check after boost check, protocol-favouring rounding, zero-debt skip). Note: minCoverageBps == 0 leaves the gate always open (coverage 0 >= 0), matching the literal spec.
+
+No defects. Merge of stage6/coverage into this branch is still needed before integration (it is behind).
