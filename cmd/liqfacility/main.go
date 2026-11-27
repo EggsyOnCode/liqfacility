@@ -50,7 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	sys.errs = stderr
+	sys.Errs = stderr
 	_, _ = fmt.Fprintf(stdout, "liqfacility: serving %d asset(s), scheduler ticking every %s\n", len(cfg.Assets), cfg.Scheduler.TickInterval)
 	if err := sys.runTicker(ctx, cfg.Scheduler.TickInterval); err != nil {
 		_, _ = fmt.Fprintln(stderr, err)

@@ -1,0 +1,46 @@
+# Golden scenario (srs 9.4). Declarative input (FR-BT-02): the driver in internal/scenario turns it
+# into HTTP calls with API keys and Idempotency-Keys against the in-memory system, ticking the
+# scheduler every `tick`. At every instant t of the run, in this order: the clock is set to t, the
+# reference feed is refreshed from `prices` (unless t is inside a `stale` interval), the actions with
+# at == t run in file order, then Scheduler.Tick(t) runs. All instants are UTC; February 2026 is
+# standard time (EST = UTC-5): Fri 21:00Z regular close, Mon 01:00Z Sunday 20:00 NY, Mon 14:30Z regular open.
+name: cures
+description: Borrowers repay while queued; queue order stays correct.
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+  - {id: liq-1, display_name: "Liquidator 1", settlement_address: "0x00000000000000000000000000000000000000c1", deposit: "50000", api_key: key-liq-1}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+    - {at: 2026-02-07T12:00:00Z, price: "90"}
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "90"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-2, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-3, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-4, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-5, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+actions:
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "50", discount_bp: 300, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  # s1 takes all 50 of capacity; s2..s5 (30 each) queue in submission order.
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "50", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s2, venue: venue-1, position: pos-2, asset: TSLAx, quantity: "30", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s3, venue: venue-1, position: pos-3, asset: TSLAx, quantity: "30", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s4, venue: venue-1, position: pos-4, asset: TSLAx, quantity: "30", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s5, venue: venue-1, position: pos-5, asset: TSLAx, quantity: "30", max_discount_bp: 1500}
+  # A filled request cannot be cured (FR-LIQ-08): 409 invalid_transition.
+  - {at: 2026-02-07T13:00:00Z, kind: cure, ref: cure-filled, venue: venue-1, target: s1}
+  # s3 is repaid while Queued (Saturday); s4 is repaid while its auction is collecting (Sunday 20:05 NY).
+  - {at: 2026-02-07T18:00:00Z, kind: cure, ref: cure-s3, venue: venue-1, target: s3}
+  - {at: 2026-02-09T01:05:00Z, kind: cure, ref: cure-s4, venue: venue-1, target: s4}
+  - {at: 2026-02-09T01:08:00Z, kind: place_bid, ref: bid-1, provider: liq-1, asset: TSLAx, limit_price: "80", quantity: "60"}

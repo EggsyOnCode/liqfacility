@@ -1,0 +1,47 @@
+# Golden scenario (srs 9.4). Declarative input (FR-BT-02): the driver in internal/scenario turns it
+# into HTTP calls with API keys and Idempotency-Keys against the in-memory system, ticking the
+# scheduler every `tick`. At every instant t of the run, in this order: the clock is set to t, the
+# reference feed is refreshed from `prices` (unless t is inside a `stale` interval), the actions with
+# at == t run in file order, then Scheduler.Tick(t) runs. All instants are UTC; February 2026 is
+# standard time (EST = UTC-5): Fri 21:00Z regular close, Mon 01:00Z Sunday 20:00 NY, Mon 14:30Z regular open.
+name: thin_auction
+description: The Sunday auction clears only part; the remainder clears at the Monday open; any residual returns to the venue.
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+  - {id: prov-b, display_name: "Provider B", settlement_address: "0x00000000000000000000000000000000000000b2", deposit: "100000", api_key: key-prov-b}
+  - {id: liq-1, display_name: "Liquidator 1", settlement_address: "0x00000000000000000000000000000000000000c1", deposit: "50000", api_key: key-liq-1}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+    - {at: 2026-02-07T12:00:00Z, price: "80"}
+# The official regular open differs from the 24/7 reference: it becomes a point of the reference path at
+# the open instant (Mon 14:30Z), so the Monday auction opens at 78.
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "78"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+  - {venue: venue-1, id: pos-2, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+  - {venue: venue-1, id: pos-3, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+  - {venue: venue-1, id: pos-4, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+  - {venue: venue-1, id: pos-5, asset: TSLAx, collateral: "80", debt: "5000", lltv_bp: 7500}
+actions:
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 300, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-b, provider: prov-b, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "60", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s2, venue: venue-1, position: pos-2, asset: TSLAx, quantity: "60", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s3, venue: venue-1, position: pos-3, asset: TSLAx, quantity: "60", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s4, venue: venue-1, position: pos-4, asset: TSLAx, quantity: "60", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:05:00Z, kind: submit_liquidation, ref: s5, venue: venue-1, position: pos-5, asset: TSLAx, quantity: "60", max_discount_bp: 1500}
+  # Thin Sunday demand: 40 of the 100 queued.
+  - {at: 2026-02-09T01:01:00Z, kind: place_bid, ref: bid-sun, provider: liq-1, asset: TSLAx, limit_price: "75", quantity: "40"}
+  # Monday demand covers 40 of the remaining 60; 20 is the residual.
+  - {at: 2026-02-09T14:31:00Z, kind: place_bid, ref: bid-mon, provider: liq-1, asset: TSLAx, limit_price: "75", quantity: "40"}
