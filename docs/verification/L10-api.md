@@ -1,4 +1,4 @@
-# L10-api verification (round 1)
+# L10-api verification (round 2, re-run on HEAD 063d862; no red-fix landed, results identical to round 1)
 
 Verdict: FAIL. The implementation is sound; `make ci` is red only because of defects in red-authored tests (already recorded by the implementer as D-L10-04). Needs a `red-fix:` commit by the test author.
 
