@@ -55,6 +55,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	sys.Errs = stderr
 	metrics := httpadapter.NewMetrics()
+	feedMetrics(sys, metrics, configAssets(cfg))
 	api, err := httpadapter.New(httpadapter.Options{
 		Services:    httpadapter.Services{Capacity: sys.Facility.Capacity, Liquidation: sys.Facility.Liquidation, Auction: sys.Facility.Auction, Escrow: sys.Facility.Escrow},
 		Auth:        cfg.Auth,
