@@ -74,3 +74,31 @@ Committed HEAD e6439e4, clean worktree at start.
 3. docs/verification/L16-bench-fixes.md did not exist before this report, so the per-golden explanation required for D-95 was not provided by the implementer.
 
 Behavioural review of D-94..D-99 was not completed because the gates above fail; the lane should be re-verified after a red-fix commit.
+
+---
+
+# Verification: L16-bench-fixes (verifier round 2) - PASS
+
+Committed HEAD bcd9492, worktree clean at start (git status --porcelain empty).
+
+| Check | Result |
+|---|---|
+| make ci (run to a log, exit code 0) | OK: fmt, vet, lint, staticcheck, tests, cover (every domain and app package >= 90%; domain/liquidation 95.0%, app/liquidation 94.2%, app/facility 100%), arch, nofloat, gates-selftest |
+| STAGE=L16-bench-fixes make trace | OK, 9 of 9 IDs |
+| make trace-full | OK, 102 of 102 IDs |
+| test_integrity 33dd617..1c47778, 33dd617..79b5755 (golden), 00a66e0..bcd9492 | OK; the only added test file is internal/domain/liquidation/restore_edges_test.go (allowed, D-91) |
+| test_integrity 33dd617..HEAD | lists build_test, harness_test, l16_test, metrics_test, report_test (runner) and scenarios_test as modified. All six changed only in the test author red-fix commit 00a66e0 (resolving the recorded TEST CONFLICT entries); no implementer commit touched them (the 00a66e0..bcd9492 check is clean) |
+| Mutation, internal/domain/liquidation (gremlins, workers 2, test-cpu 2, coeff 20; GOROOT pinned to go1.24.6) | killed 151, lived 0, not covered 22 (restore.go validation branches), efficacy 100% (threshold 80%) |
+| Frozen packages vs main (domain/shared, domain/events, ports, contracts/src/interfaces) | unchanged. internal/app: only additive kit.Config fields and decide.go sizing, listed under D-95 in docs/decisions.md; no service interface changed |
+
+Behavioural review against the spec:
+- D-94 (1-2): one runner.Liquidatable (exact integer, strict LTV > LLTV) is used by the baseline engine, the scenario builder and the position report; one round-up collateral helper in runner/l16.go.
+- D-94 (3): the baseline engine decides at every decision point from the feed resume (Input.ResumeAt or FeedResume) to the window end; the weeknight resume is PROVISIONAL D-101.
+- D-94 (4): the report states borrower loss is penalty only for A, A-partial, C, E and D; B keeps slippage.
+- D-94 (5): the facility outcome Unresolved comes from the per-position report (unresolvedOf), positions above the LLTV at the Monday open.
+- D-94 (6), D-98: config keys hedge_cost_sweep_bp [0,50,150] and lltv_sweep_bp [6000..8500] with a 1000 bp spread exist; the report has the Hedging cost sweep and LLTV sweep sections.
+- D-95, FR-LIQ-16: RestoreQuantity rounds up to the token unit (conservative), sells fully only when underwater, when restoring is impossible, or when the quantity exceeds the collateral; the D-28 debt cap is kept; invalid input returns shared.ErrInvalidValue. Golden diffs are in their own commit and explained above.
+- D-96, D-97, D-99: A-partial, USD fill volume, loss per dollar repaid, exposure in USD-hours, the per-position section, COIN/MSTR, weeknights, the "stylized (not measured)" label (12 occurrences), the cliff explanation and the non-monotonic impact explanation are all in docs/benchmark/report.md. TestFR_BL_06_CommittedReportEqualsGeneratedReport passes in make ci, which covers byte-determinism of the committed report.
+
+## Issues
+None blocking. Notes only: the retry cost of a health-refused fill in internal/domain/capacity (quadratic copy-on-write, see implementer open problems) and weeknights not being part of the LLTV sweep are recorded and accepted under D-98 and PROVISIONAL D-105.
