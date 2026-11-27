@@ -485,10 +485,10 @@ func TestD106_TargetNotBelowOneMinusDiscountIsInvalid(t *testing.T) {
 	coll := new(big.Int).Mul(bi(100), e18)
 	// T = LLTV - buffer; invalid when T >= 10000 - d.
 	cases := []struct{ lltv, d, tb int64 }{
-		{9500, 500, 0},   // T = 9500 = 10000 - 500 (equal)
-		{9500, 600, 0},   // T > 1-d
-		{9000, 1000, 0},  // equal
-		{9900, 100, 500}, // T = 9400 > 9900? 10000-100 = 9900, T=9400 ok -> valid control below
+		{9500, 500, 0},  // T = 9500 = 10000 - 500 (equal)
+		{9500, 600, 0},  // T > 1-d
+		{9000, 1000, 0}, // equal
+		{9900, 100, 0},  // T = 9900 = 10000 - 100 (equal)
 	}
 	for _, c := range cases {
 		p := pos(t, coll, 7_000_000_000, c.lltv, c.d)
@@ -506,6 +506,11 @@ func TestD106_TargetNotBelowOneMinusDiscountIsInvalid(t *testing.T) {
 	p = pos(t, coll, 7_000_000_000, 9499, 500)
 	if _, err := coverage.StressQuantity(p, px(t, 85_000_000), bp(t, 0)); err != nil {
 		t.Errorf("T = 1-d-1bp must be valid: %v", err)
+	}
+	// control: a buffer pulls T = 9900-500 = 9400 below 1-d = 9900, so it is valid
+	p = pos(t, coll, 7_000_000_000, 9900, 100)
+	if _, err := coverage.StressQuantity(p, px(t, 85_000_000), bp(t, 500)); err != nil {
+		t.Errorf("T = 9400 < 1-d = 9900 must be valid: %v", err)
 	}
 }
 
