@@ -1,30 +1,24 @@
-# Verification: LC2-coverage-app (round 1) - FAIL
+# Verification: LC2-coverage-app (round 2) - PASS
 
-Verifier: independent. Base commit under test: e36e599. Red commit: 63bc629.
+Verifier: independent. HEAD under test: 6f7069f (round-1 fixes on top of e36e599). Red commit: 63bc629.
 
 ## Checks
 - git status --porcelain: clean before the report.
-- make ci (GOROOT=go1.24.6): FAIL. vet, golangci-lint and staticcheck pass; `go test -race ./...` fails in cmd/liqfacility:
-  - TestNFR_11_ComposeWiresTheServicesFromConfig: `Tick: simvenue: PublishCoverage unimplemented` (compose_test.go:136)
-  - TestNFR_10_BusinessSeriesAreFedFromTheCompositionRoot: `simvenue: PublishCoverage unimplemented` (telemetry_test.go:82)
-  Cause: the scheduler Tick now publishes coverage through VenueGateway.PublishCoverage, and internal/adapters/simvenue (the venue
-  composed by cmd/liqfacility) still returns errCoverageUnimplemented (simvenue.go:159-164). The lane's change turned previously
-  green tests red; the lane did not wire or stub the simulated venue, and an unpublished-coverage error aborts the whole Tick.
-  All other packages pass.
+- make ci: PASS (exit 0). vet, golangci-lint, staticcheck, `go test -race ./...` and forge tests (65 passed) all green. Round 1's failure (simvenue.PublishCoverage unimplemented breaking the compose tests) is fixed: simvenue now records publications and validates asset, coverage within [0, MaxBP] and validUntil.
 - STAGE=LC2-coverage-app make trace: OK, 3 of 3 IDs covered.
-- scripts/gates/test_integrity.sh 63bc629 HEAD: OK (only contracts/test/*.t.sol additions from LC3 merge, allowed).
-- make cover: OK; domain/app >= 90% (scheduler 90.3%, auction 92.2%, escrow 93.0%, coverage domain 98.2%, others higher).
+- scripts/gates/test_integrity.sh 63bc629 HEAD: OK, no test file changed; only added tests (contracts/test/*Coverage.t.sol from the LC3 merge, internal/adapters/simvenue/coverage_test.go).
+- make cover: OK, 15 packages >= 90% (scheduler 90.3%, auction 92.2%, escrow 93.0%, liquidation 93.9%, kit 96.6%, coverage domain 98.2%, others higher).
 - Frozen surfaces vs stage6/coverage (domain/shared, domain/events, ports, contracts/src/interfaces, domain/coverage): no diff.
-- `git diff stage6/coverage | grep nolint`: none.
-- make mutation: not run; the lane adds no domain package (internal/domain/coverage belongs to LC1, unchanged here).
-- Solidity: not applicable to this lane.
-- Code reading (scheduler/coverage.go): triggers keyed transition/interval/event and persisted, interval instant is a multiple since epoch,
-  stale price and position-read failure skip with a counter and record no key, expiry clamps to target window end. No defect found there;
-  not exercised end to end because of the failure above.
+- nolint: none added in code (`git diff stage6/coverage -- . ':!docs' | grep -c nolint` = 0).
+- make mutation: not run; the lane adds no domain package (internal/domain/coverage is LC1's, unchanged).
+- Solidity: not in this lane's scope; forge tests ran inside make ci and passed.
+- Code reading: scheduler/coverage.go triggers (transition into Closed, multiples of publish_interval since the epoch, Posted/Exhausted/Expired) are keyed and persisted for exactly-once. Stale price or failed position read publishes nothing and is counted. validUntil is clamped to the target window end.
+
+## Notes (not defects)
+- PROVISIONAL D-121 (added in the round-1 fix): Submit returns ErrInvalidValue for D-106 only when the market's discount cap is configured explicitly. A default-cap market that leaves no room stays unsized, as under D-103(c), because the frozen composition-root tests submit on the default cap with LLTV 8000. Config validation rejects the default-cap case. This is a narrower reading of the lane brief; it is recorded, reversible and local, and the orchestrator should accept or overrule it.
 
 ## Defects
-1. make ci red: cmd/liqfacility compose tests fail because simvenue.PublishCoverage is unimplemented (see above). Fix is in production
-   code (implement or accept coverage in simvenue, or make the composition root tolerate it) with no change to the existing tests.
+None.
 
 ## Test defects (red-authored)
-None found. The failing tests are pre-existing (not red-authored by this lane) and correct.
+None found.
