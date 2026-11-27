@@ -401,9 +401,9 @@ contract RefVenueCoverageTest is CoverageFixture {
         _validCoverage();
         _borrow(borrower, 750e6);
         vm.warp(T0 + 2 days);
-        usdc.mint(liquidator, 1_000e6);
+        usdc.mint(liquidator, 1000e6);
         vm.startPrank(liquidator);
-        usdc.approve(address(venue), 1_000e6);
+        usdc.approve(address(venue), 1000e6);
         vm.expectRevert(IRefVenue.HealthCheckFailed.selector);
         venue.liquidate(borrower, 1e18, liquidator);
         vm.stopPrank();
@@ -429,9 +429,9 @@ contract RefVenueCoverageTest is CoverageFixture {
         // collateral worth 800 USDC: boost max 640 < 700 debt, so the position is unhealthy
         priceOracle.setPrice(PRICE * 80 / 100);
         assertFalse(venue.isHealthy(borrower));
-        usdc.mint(liquidator, 1_000e6);
+        usdc.mint(liquidator, 1000e6);
         vm.startPrank(liquidator);
-        usdc.approve(address(venue), 1_000e6);
+        usdc.approve(address(venue), 1000e6);
         uint256 repaid = venue.liquidate(borrower, 1e18, liquidator);
         vm.stopPrank();
         assertGt(repaid, 0);
@@ -443,9 +443,9 @@ contract RefVenueCoverageTest is CoverageFixture {
         _borrow(borrower, 700e6);
         vm.warp(T0 + 2 days); // coverage expired
         priceOracle.setPrice(PRICE * 80 / 100);
-        usdc.mint(liquidator, 1_000e6);
+        usdc.mint(liquidator, 1000e6);
         vm.startPrank(liquidator);
-        usdc.approve(address(venue), 1_000e6);
+        usdc.approve(address(venue), 1000e6);
         venue.liquidate(borrower, 1e18, liquidator);
         vm.stopPrank();
     }
@@ -457,9 +457,9 @@ contract RefVenueCoverageTest is CoverageFixture {
         _borrow(borrower, 500e6);
         priceOracle.setPrice(PRICE * 70 / 100); // collateral 700: base max 420 < 500, boost max 560
         assertTrue(venue.isHealthy(borrower));
-        usdc.mint(liquidator, 1_000e6);
+        usdc.mint(liquidator, 1000e6);
         vm.startPrank(liquidator);
-        usdc.approve(address(venue), 1_000e6);
+        usdc.approve(address(venue), 1000e6);
         vm.expectRevert(IRefVenue.HealthCheckFailed.selector);
         venue.liquidate(borrower, 1e18, liquidator);
         vm.stopPrank();
@@ -495,7 +495,7 @@ contract RefVenueCoverageTest is CoverageFixture {
         uint32 cov,
         uint32 elapsed
     ) public {
-        amount = bound(amount, 1e6, 1_200e6);
+        amount = bound(amount, 1e6, 1200e6);
         _collateral(borrower, 10e18);
         _coverage(cov, uint64(T0 + 1 hours));
         vm.warp(T0 + uint256(elapsed % 3 hours));
@@ -595,7 +595,7 @@ contract CoverageGateHandler is Test {
 
     function borrow(uint256 seed, uint256 amount) external {
         address a = _actor(seed);
-        amount = bound(amount, 1e6, 3_000e6);
+        amount = bound(amount, 1e6, 3000e6);
         vm.prank(a);
         try venue.borrow(amount, a) {
             _check(a);

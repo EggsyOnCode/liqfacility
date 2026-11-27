@@ -73,7 +73,9 @@ contract PhaseOracleCoverageTest is Test {
     function test_FR_COV_07_validUntilZeroReverts() public {
         vm.prank(operator);
         vm.expectRevert(
-            abi.encodeWithSelector(IPhaseOracle.ValidUntilNotInFuture.selector, uint64(0), uint64(T0))
+            abi.encodeWithSelector(
+                IPhaseOracle.ValidUntilNotInFuture.selector, uint64(0), uint64(T0)
+            )
         );
         oracle.setCoverage(tokenA, 100, 0);
     }
@@ -111,8 +113,8 @@ contract PhaseOracleCoverageTest is Test {
 
     function test_FR_COV_07_emitsCoverageSet() public {
         vm.expectEmit(true, false, false, true, address(oracle));
-        emit CoverageSet(tokenA, 4_321, uint64(T0 + 99), uint64(T0));
-        _set(tokenA, 4_321, uint64(T0 + 99));
+        emit CoverageSet(tokenA, 4321, uint64(T0 + 99), uint64(T0));
+        _set(tokenA, 4321, uint64(T0 + 99));
     }
 
     function test_FR_COV_07_eventPublishedAtIsBlockTimestamp() public {
@@ -169,10 +171,10 @@ contract PhaseOracleCoverageTest is Test {
     function test_FR_COV_07_coverageExpiryReadsZeroWhilePhaseExpiryReadsOpen() public {
         vm.startPrank(operator);
         oracle.setPhase(tokenA, IPhaseOracle.Phase.Closed, uint64(T0 + 10));
-        oracle.setCoverage(tokenA, 9_000, uint64(T0 + 10));
+        oracle.setCoverage(tokenA, 9000, uint64(T0 + 10));
         vm.stopPrank();
         assertEq(uint8(oracle.phaseOf(tokenA)), uint8(IPhaseOracle.Phase.Closed));
-        assertEq(oracle.coverageOf(tokenA), 9_000);
+        assertEq(oracle.coverageOf(tokenA), 9000);
         vm.warp(T0 + 11);
         assertEq(uint8(oracle.phaseOf(tokenA)), uint8(IPhaseOracle.Phase.Open));
         assertEq(oracle.coverageOf(tokenA), 0);
