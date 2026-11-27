@@ -13,15 +13,17 @@ func wantMetric(t *testing.T, label, got, want string) {
 	}
 }
 
-// FR-BT-03 (facility metric set), scenario 2: three fills of 30 at 300 bp off a reference of 92.
+// FR-BT-03 (facility metric set), scenario 2: three fills at 300 bp off a reference of 92, each
+// restore-sized by FR-LIQ-16 to 11.857707509881422925 tokens (see TestScenario_02_ModerateShock).
 func TestFR_BT_03_FacilityMetricsModerateShock(t *testing.T) {
 	m := btRun(t, btScenarioPath("02_moderate_shock")).Metrics
 	wantMetric(t, "bad debt", m.BadDebt.String(), "0.000000")
 	if m.FillCount != 3 {
 		t.Errorf("fill count = %d, want 3", m.FillCount)
 	}
-	wantMetric(t, "fill volume", m.FillVolume.String(), "90.000000000000000000")
-	wantMetric(t, "fill notional", m.FillNotional.String(), "8031.600000")
+	wantMetric(t, "fill volume", m.FillVolume.String(), "35.573122529644268775") // 3 x 11.857707509881422925, one asset
+	wantMetric(t, "fill notional", m.FillNotional.String(), "3174.545454")       // 3 x 1058.181818
+	wantMetric(t, "fill volume (USD)", m.FillVolumeUSD.String(), "3174.545454")
 	if m.AvgDiscountBP != 300 {
 		t.Errorf("average discount = %d bp, want 300", m.AvgDiscountBP)
 	}
@@ -37,28 +39,28 @@ func TestFR_BT_03_FacilityMetricsModerateShock(t *testing.T) {
 	}
 }
 
-// FR-BT-03, scenario 3: 22860 notional over 300 tokens, a cleared auction at 75, a queue of 2.
+// FR-BT-03, scenario 3: five restore-sized positions (FR-LIQ-16) filled from the commitments; no
+// queue and no auction. 100 tokens at 300 bp (77.60) and 26.14814814814814815 at 500 bp (76).
 func TestFR_BT_03_FacilityMetricsSevereShock(t *testing.T) {
 	m := btRun(t, btScenarioPath("03_severe_shock")).Metrics
 	wantMetric(t, "bad debt", m.BadDebt.String(), "0.000000")
-	if m.FillCount != 7 {
-		t.Errorf("fill count = %d, want 7 (golden report fills)", m.FillCount)
+	if m.FillCount != 6 {
+		t.Errorf("fill count = %d, want 6 (five requests, s4 filled by two providers; golden report fills)", m.FillCount)
 	}
-	wantMetric(t, "fill volume", m.FillVolume.String(), "300.000000000000000000")
-	wantMetric(t, "fill notional", m.FillNotional.String(), "22860.000000")
-	// 100 tokens at 300 bp, 100 at 500 bp and 100 at 625 bp (75 against the auction reference 80), reference 80 throughout.
-	if m.AvgDiscountBP != 475 {
-		t.Errorf("average discount = %d bp, want 475", m.AvgDiscountBP)
+	// 2 x 24.074074074074074075 + 3 x 26 tokens; 1868.148148 x 2 + 2017.6 + 2017.362962 + 1976 USD.
+	wantMetric(t, "fill volume", m.FillVolume.String(), "126.148148148148148150")
+	wantMetric(t, "fill notional", m.FillNotional.String(), "9747.259258")
+	wantMetric(t, "fill volume (USD)", m.FillVolumeUSD.String(), "9747.259258")
+	// 100 tokens at 300 bp and 26.14814814814814815 at 500 bp, reference 80 throughout:
+	// (100 x 300 + 26.148 x 500) / 126.148 = 341.4 bp.
+	if m.AvgDiscountBP != 341 {
+		t.Errorf("average discount = %d bp, want 341", m.AvgDiscountBP)
 	}
-	if len(m.Auctions) != 1 {
-		t.Fatalf("auctions = %+v, want one", m.Auctions)
+	if len(m.Auctions) != 0 {
+		t.Errorf("auctions = %+v, want none (the commitments cover every request)", m.Auctions)
 	}
-	a := m.Auctions[0]
-	if a.Asset != "TSLAx" || a.Outcome != "cleared" || a.ClearingPrice != "75.000000" || a.ExecutedQuantity != "100.000000000000000000" || a.ReferencePrice != "80.000000" || a.Orders != 2 {
-		t.Errorf("auction = %+v", a)
-	}
-	if m.PeakQueue["TSLAx"] != 2 || m.PeakQueue["NVDAx"] != 0 {
-		t.Errorf("peak queue = %v, want TSLAx 2, NVDAx 0", m.PeakQueue)
+	if m.PeakQueue["TSLAx"] != 0 || m.PeakQueue["NVDAx"] != 0 {
+		t.Errorf("peak queue = %v, want TSLAx 0, NVDAx 0", m.PeakQueue)
 	}
 	// 5000 / (80 * 100) = 62.5%.
 	if m.HighestLTVZeroBadDebtBP != 6250 {
@@ -75,11 +77,16 @@ func TestFR_BT_03_RealWeekendMetricsAreCoherent(t *testing.T) {
 	if m.AvgDiscountBP < 0 || m.AvgDiscountBP > 10_000 {
 		t.Errorf("average discount %d bp out of range", m.AvgDiscountBP)
 	}
-	if m.PeakQueue["NVDAx"] < 1 {
-		t.Errorf("peak queue = %v, want NVDAx at least 1 (the run ends with a no-bid auction)", m.PeakQueue)
+	// FR-LIQ-16: the restore-sized requests of the real weekend fit in the commitment, so the
+	// queue stays empty and no auction opens.
+	if m.PeakQueue["NVDAx"] != 0 {
+		t.Errorf("peak queue = %v, want NVDAx 0 (the commitment covers every restore-sized request)", m.PeakQueue)
 	}
-	if len(m.Auctions) == 0 {
-		t.Error("no auction outcome recorded")
+	if len(m.Auctions) != 0 {
+		t.Errorf("auctions = %+v, want none", m.Auctions)
+	}
+	if !m.FillVolumeUSD.Equal(m.FillNotional) {
+		t.Errorf("fill volume (USD) %s, want the leg notional %s", m.FillVolumeUSD, m.FillNotional)
 	}
 	if m.HighestLTVZeroBadDebtBP <= 0 || m.HighestLTVZeroBadDebtBP > 10_000 {
 		t.Errorf("highest LTV with zero bad debt %d bp out of range", m.HighestLTVZeroBadDebtBP)

@@ -38,7 +38,9 @@ func TestFR_BT_01_ClockIsDrivenTickByTick(t *testing.T) {
 // FR-BT-01: the same application services run: the event log shows the
 // weekend phases and the lifecycle the production composition produces.
 func TestFR_BT_01_RunsTheProductionServices(t *testing.T) {
-	res := btRun(t, btScenarioPath("03_severe_shock"))
+	// Scenario 5 queues requests behind a spent commitment, so the run includes the reopening
+	// auction (scenarios 3 and 4 are fully covered by the commitments since FR-LIQ-16).
+	res := btRun(t, btScenarioPath("05_cures"))
 	for i, e := range res.Events {
 		if e.Seq != i+1 {
 			t.Fatalf("event %d has Seq %d, want %d", i, e.Seq, i+1)
@@ -48,13 +50,13 @@ func TestFR_BT_01_RunsTheProductionServices(t *testing.T) {
 		}
 	}
 	for name, n := range map[string]int{
-		"CommitmentPosted": 2, "CommitmentActivated": 2, "LiquidationRequested": 5, "AuctionOpened": 1, "AuctionCleared": 1, "LiquidationAuctioned": 2,
+		"CommitmentPosted": 1, "CommitmentActivated": 1, "LiquidationRequested": 5, "LiquidationSplit": 2, "AuctionOpened": 1, "AuctionCleared": 1, "LiquidationAuctioned": 2,
 	} {
 		if got := btEventCount(res, name); got < n {
 			t.Errorf("%s raised %d times, want at least %d", name, got, n)
 		}
 	}
-	// The reopening auction opens at the Sunday 20:00 New York resumption (srs 9.4 scenario 3).
+	// The reopening auction opens at the Sunday 20:00 New York resumption (srs 9.4 scenario 5).
 	var opened time.Time
 	for _, e := range res.Events {
 		if e.Name == "AuctionOpened" {

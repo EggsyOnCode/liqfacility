@@ -36,7 +36,7 @@ func btResult(t testing.TB) *runner.Result {
 		Scenario: "unit", Start: start, End: start.Add(72 * time.Hour), Ticks: 4321,
 		Events: []runner.EventRecord{{Seq: 1, At: start, Name: "CommitmentPosted"}, {Seq: 2, At: start, Name: "AuctionOpened", Asset: "TSLAx"}, {Seq: 3, At: start, Name: "CommitmentPosted"}},
 		Metrics: runner.Metrics{
-			BadDebt: money(t, "1234.5"), FillCount: 7, FillVolume: btQty(t, "300"), FillNotional: money(t, "22860"), AvgDiscountBP: 475,
+			BadDebt: money(t, "1234.5"), FillCount: 7, FillVolume: btQty(t, "300"), FillNotional: money(t, "22860"), FillVolumeUSD: money(t, "22860"), AvgDiscountBP: 475,
 			Auctions: []runner.AuctionOutcome{
 				{Asset: "TSLAx", OpenedAt: start.Add(time.Hour), ClearedAt: start.Add(2 * time.Hour), ReferencePrice: "80.000000", Orders: 2, Outcome: "cleared", ClearingPrice: "75.000000", ExecutedQuantity: "100.000000000000000000"},
 				{Asset: "NVDAx", OpenedAt: start.Add(3 * time.Hour), ClearedAt: start.Add(4 * time.Hour), ReferencePrice: "100.000000", Orders: 1, Outcome: "no_bids"},
@@ -131,7 +131,7 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 		t.Fatalf("top-level keys %v, want %v", got, want)
 	}
 	metrics := asMap(t, doc["metrics"])
-	wantKeys := []string{"auctions", "avg_discount_bp", "bad_debt", "fill_count", "fill_notional", "fill_volume", "highest_ltv_zero_bad_debt_bp", "peak_queue"}
+	wantKeys := []string{"auctions", "avg_discount_bp", "bad_debt", "fill_count", "fill_notional", "fill_volume", "fill_volume_usd", "highest_ltv_zero_bad_debt_bp", "peak_queue"}
 	if got := keysOf(metrics); !equalStrings(got, wantKeys) {
 		t.Fatalf("metrics keys %v, want %v", got, wantKeys)
 	}
@@ -142,7 +142,7 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 	if counts["CommitmentPosted"] != float64(2) || counts["AuctionOpened"] != float64(1) || len(counts) != 2 {
 		t.Errorf("event_counts %v", counts)
 	}
-	if metrics["bad_debt"] != "1234.500000" || metrics["fill_volume"] != "300.000000000000000000" || metrics["fill_notional"] != "22860.000000" ||
+	if metrics["bad_debt"] != "1234.500000" || metrics["fill_volume"] != "300.000000000000000000" || metrics["fill_notional"] != "22860.000000" || metrics["fill_volume_usd"] != "22860.000000" ||
 		metrics["fill_count"] != float64(7) || metrics["avg_discount_bp"] != float64(475) || metrics["highest_ltv_zero_bad_debt_bp"] != float64(6250) {
 		t.Errorf("metrics %v", metrics)
 	}

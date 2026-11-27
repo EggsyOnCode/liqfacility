@@ -336,10 +336,38 @@ func TestFR_BT_02_BuildOptionsChangeTheScenario(t *testing.T) {
 	if sc.Tick != 30*time.Second || sc.Actions[0].DiscountBP != 700 || sc.Actions[0].FeeBP != 20 || sc.Actions[1].MaxDiscountBP != 900 {
 		t.Errorf("options not applied: %+v", sc.Actions[:2])
 	}
+	// The commitment is floor(total x share / 10000) of the summed collateral (FR-BT-02). The
+	// summed total is not a multiple of 4 under the single round-up rule of D-94, so the 5000 bp
+	// commitment is floor(T/2) and the 2500 bp one floor(T/4): compare each with the total
+	// computed from the scenario positions rather than assuming one is exactly twice the other.
+	total := new(big.Int)
+	for _, p := range sc.Positions {
+		q, err := shared.ParseQuantity(p.Collateral)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total.Add(total, q.Units())
+	}
+	if total.Sign() == 0 {
+		t.Fatal("scenario has no collateral")
+	}
+	for _, c := range []struct {
+		label string
+		sc    *scenario.Scenario
+		share int64
+	}{{"5000 bp", sc, 5000}, {"default 2500 bp", def, 2500}} {
+		got, _ := shared.ParseQuantity(c.sc.Actions[0].Quantity)
+		want := new(big.Int).Mul(total, big.NewInt(c.share))
+		want.Quo(want, big.NewInt(10_000))
+		if got.Units().Cmp(want) != 0 {
+			t.Errorf("%s commitment %s, want floor(%s x %d / 10000)", c.label, got, total, c.share)
+		}
+	}
 	got, _ := shared.ParseQuantity(sc.Actions[0].Quantity)
 	was, _ := shared.ParseQuantity(def.Actions[0].Quantity)
-	if got.Units().Cmp(new(big.Int).Mul(was.Units(), big.NewInt(2))) != 0 {
-		t.Errorf("commitment %s, want twice %s", got, was)
+	twice := new(big.Int).Mul(was.Units(), big.NewInt(2))
+	if diff := new(big.Int).Sub(got.Units(), twice); diff.Sign() < 0 || diff.Cmp(big.NewInt(2)) > 0 {
+		t.Errorf("commitment %s is not within two units above twice %s", got, was)
 	}
 }
 
