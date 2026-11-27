@@ -44,3 +44,7 @@ Defects 1 and 2 are acknowledged by the implementer in docs/decisions.md D-L1d. 
 ## Verdict
 
 pass = false. Required before re-verification: the test author fixes tests 1 and 2 in a new red commit; the owner decides test 3 (D-51 or scheduler); then re-run `make ci` and `make mutation` on the unmodified tree.
+
+## Re-verification (HEAD c33d7ea, run on a clean `git archive` copy)
+
+Result: still FAIL, identical to the above. `make ci` fails at `test` with the same 3 tests; trace 6 of 6 OK; test_integrity OK; frozen packages unchanged; `make mutation` aborts because the coverage run fails. The worktree held uncommitted edits by another party at verification time (a trailing-YAML-document check in filecalendar.go, plus untracked trailing_doc_test.go and validity_extra_test.go). They are not part of the committed lane and were not verified; they address the two non-blocking issues only, not the three failing tests.
