@@ -16,3 +16,17 @@ Result: FAIL. HEAD db21e49.
 - Frozen packages (domain/shared, domain/events, ports, app, contracts/src/interfaces) vs main: no diff. main is an ancestor of HEAD.
 - Mutation: skipped; lane adds no internal/domain code.
 - Exit criterion (scenarios 2,3,4 on Anvil): scenario 03 fails; not demonstrated.
+
+## Round 2 verification (HEAD aa3884a): FAIL
+
+- git status --porcelain: clean.
+- make ci: FAIL at `make test`. internal/adapters/evm: TestI7_FillsConserveUSDCAndTokensAcrossAllHoldersOnChain and TestNFR_02_TheEvmSettlementIsDeterministicForTheSameOperations fail deterministically (3/3 reruns with -race, correct go1.24.6): `insufficient escrow: contract error InsufficientLockedBalance`.
+  Cause: ready() locks 5000 USDC (lock c-1), but the tests settle fills of 970 + 4949 (+24.875) = 5919+ USDC against that single lock. FacilityEscrow.settleFill correctly reverts (FacilityEscrow.sol:163, remaining < usdcAmount). The defect is in the red-authored tests (fill proceeds exceed the lock), not in the adapter.
+- Remaining ci targets run individually: fmt-check, vet, lint, staticcheck, cover (all >= 90%), arch, nofloat, gates-selftest, forge-fmt, forge-test (153 passed): all OK.
+- STAGE=L13-evm make trace: OK (4 of 4 IDs).
+- test_integrity 15d436f..HEAD: reports chain_test.go and venue_test.go modified; these are the test author's own red-fix commit 6a5d9dd (only unchecked type-assertion fixes). 6a5d9dd..HEAD: OK, no test file changed by the implementer.
+- Mutation: skipped, no internal/domain code in this lane.
+- Frozen packages (domain/shared, domain/events, ports, app interfaces, contracts/src/interfaces): no diff vs main.
+- Not verified further because the suite is red; golden scenario results were not separately re-run beyond what the failing package run showed.
+
+Required fix (test author, red-fix): lower the fill proceeds, or lock >= 5943.875 USDC, in ready()/the two tests so total settled <= locked.
