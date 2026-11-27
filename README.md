@@ -62,6 +62,13 @@ make ci      # everything below except mutation
 
 No remote is configured; nothing in this repository pushes anywhere.
 
+## Contract coverage
+
+Run `make forge-cover` (`cd contracts && forge coverage --ir-minimum --report summary`).
+`--ir-minimum` is required: plain `forge coverage` fails with "stack too deep" in RefVenue.
+Line coverage on src (excluding mocks): FacilityEscrow 100%, PhaseOracle 100%,
+RefVenue 99.4%, SafeTransfer 90%.
+
 ## Trust assumptions
 
 _Placeholder. To be completed before any external release: reference price source and
