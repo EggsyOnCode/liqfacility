@@ -1,0 +1,8 @@
+# Requirement IDs owned by lane LB1-bench-rerun (Stage 6: benchmark rerun with D+coverage, the full grid and the FR-BL-15 report).
+# FR-BL-13 (strategy D+coverage), FR-BL-14 (the full grid, config keys and the no-rerun rule) and FR-BL-15 (report order, headline, fee consistency and marks)
+# are specified by TestFR_BL_13_ / TestFR_BL_14_ / TestFR_BL_15_ (internal/backtest/{baselines,runner,report}, internal/config, cmd/liqctl).
+# FR-COV-09 (existing positions are neither liquidated nor forced when coverage drops) is specified by test_FR_COV_09_ (contracts/test/RefVenueExisting.t.sol); its reporting half is FR-BL-15.
+FR-BL-13
+FR-BL-14
+FR-BL-15
+FR-COV-09
