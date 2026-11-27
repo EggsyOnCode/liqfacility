@@ -1,0 +1,51 @@
+# Verification: L16-bench-fixes (implementer round) - NOT GREEN, test conflicts
+
+Red commit 33dd617, implementation commit 1c47778, golden commit and report commit follow it. This file records what actually ran. Decisions D-94..D-99 and the PROVISIONAL D-100..D-105 and TEST CONFLICT entries are in docs/decisions.md.
+
+## What ran
+
+- `gofmt -l cmd internal`, `go vet ./...`, `staticcheck ./...`: clean.
+- `make lint`: one finding, in a test file the implementer may not edit: `internal/backtest/runner/l16_test.go:508` (`defer f.Close()` without a checked error, errcheck). Needs the test author.
+- `make nofloat`: OK. `make arch`: OK.
+- `STAGE=L16-bench-fixes make trace`: OK, 9 of 9 IDs. `make trace-full`: OK, 102 of 102 IDs.
+- `make cover` (race, domain and app): OK, 14 packages at or above 90%; `internal/domain/liquidation` 95.0%, `internal/app/liquidation` 94.2%, `internal/app/facility` 100%.
+- `scripts/gates/mutation.sh ./internal/domain/liquidation`: killed 151, lived 0, not covered 22, efficacy 100.00% (threshold 80%).
+- `go test -race ./internal/backtest/... ./cmd/liqctl/...`: report 75 s and liqctl 80 s per package (one Generate is about 7 s without -race: the report computes its closures on up to GOMAXPROCS goroutines, each writing its own slot, so the output does not depend on scheduling).
+- `make bench` twice: byte-identical, equal to the committed docs/benchmark/report.md.
+- Frozen packages (`internal/domain/shared`, `internal/domain/events`, `internal/ports`, the `internal/app` service interfaces, `contracts/src/interfaces`): unchanged vs main. The additive changes under D-95 are listed in docs/decisions.md.
+- No test file was modified or deleted by the implementer (`scripts/gates/test_integrity.sh 33dd617 HEAD` lists none).
+
+## Tests that fail and cannot pass (test conflicts, tests not edited)
+
+`make ci` is red on these, none of them an implementation defect; each asserts something the amendments make impossible. They are also recorded under TEST CONFLICT in docs/decisions.md. The test author needs a red-fix commit.
+
+1. Pre-D-95 outcomes. `internal/scenario` `TestScenario_02_ModerateShock`, `TestScenario_03_SevereShock`, `TestScenario_04_ThinAuction`, `TestScenario_05_Cures`, `TestScenario_06_TradingHalt`, `TestScenario_07_StalePrice`; `internal/backtest/runner` `TestFR_BT_01_RunsTheProductionServices`, `TestFR_BT_03_FacilityMetricsModerateShock`, `TestFR_BT_03_FacilityMetricsSevereShock`, `TestFR_BT_03_RealWeekendMetricsAreCoherent`. Example: scenario 02 has a position of 40 tokens and debt 3000 at LLTV 80%; at the reference price 92 its LTV is 81.5%, so FR-LIQ-16 sells 11.857707509881422925 tokens (target 75%) instead of the 30 requested, and `TestD97_FacilityPositionRowsOfTheModerateShock` in this lane already pins that. A side effect the test author should redesign: with restore sizing the commitments always cover the requests, so scenarios 03 and 04 and the real NVDA 2026-11-06 run no longer queue or reach an auction; end-to-end auction coverage through the scenarios is gone until the positions are made larger or underwater.
+2. `internal/backtest/runner` `TestFR_BT_04_JSONIsCanonical` pins the exact `metrics` keys without `fill_volume_usd`; `TestD97_JSONAndMarkdownReportFillVolumeInUSD` requires that key. Both cannot hold.
+3. `internal/backtest/runner` `TestFR_BT_02_BuildOptionsChangeTheScenario` asserts floor(T x 5000 / 10000) == 2 x floor(T x 2500 / 10000), true only when the summed token total T is 0 or 1 modulo 4. With the single round-up rule of D-94, T for NVDA 2026-11-06 is 2 or 3 modulo 4: the commitment is 34826.403771967423917705 against twice 17413.201885983711958852.
+4. `make lint` (above): `l16_test.go:508`.
+
+`TestFR_BL_06_NewRunnerBenchWritesTheReport` and `TestFR_BL_06_CommittedReportEqualsGeneratedReport` pass once the report commit is in.
+
+## Golden regeneration (D-95)
+
+`LIQ_UPDATE_GOLDEN=1 go test ./internal/scenario -run TestScenario_Golden_Reports`, the existing generator, in its own commit `golden: regenerate for D-95`. `01_quiet_weekend.golden.json` is unchanged. Every difference follows from the fill sizing: smaller fills, fewer or different requests, and the `ReservationReleased` events (reason `debt_capped`) that return the unused part of each reservation to the capacity book. No code path other than FR-LIQ-16 changed these files.
+
+- 02_moderate_shock: s1, s2, s3 each fill 11.857707509881422925 tokens (was 30) at 89.24; proceeds 1058.181818 each (was 2677.2); three `ReservationReleased` events of 18.142292490118577075; provider A total 96825.454546 (was 91968.4). Position 40 tokens, debt 3000, LLTV 80%, reference 92, target 75%.
+- 03_severe_shock: positions of 80 tokens, debt 5000, LLTV 75%, reference 80, target 70%. Fills are 24.074074074074074075 tokens (s1, s2, commitment A at 3%) and 26 (s3, s4, s5, at 5%) against 60 requested; no queue, no auction, no `s4/c1`; peak queue TSLAx 0 (was 2); the later actions that referenced `s4/c1` now get a 404 `not_found` in the API log; provider B total 98012.740741 (was 92400).
+- 04_thin_auction: same positions and sizing; s1..s5 each filled from commitments (24.07 and 26 tokens), no auction and no returned-to-venue request (was `s4/c1` auctioned, `s5/c1` returned); peak queue 0 (was 2).
+- 05_cures: s1 fills 22.727272727272727273 (was 50); s2 fills 22.727272727272727273 plus a 2.727272727272727273 child (was auctioned whole); s3 fills 1.818181818181818181 and its child of 28.181818181818181819 is auctioned (was cured before any fill); s4 is still cured; peak queue 3 (was 4); seven requests (was five).
+- 06_trading_halt: h1 fills 27.892561983471074381 (was 30), h2 fills 22.107438016528925619 with an auctioned child of 5.894736846889952151, h3 is auctioned for 2.107438016528925619 and its child of 22.892561983471074381 is returned to the venue (was h3 returned whole).
+- 07_stale_price: s1 and s2 fill 27.892561983471074381 each (was 30); proceeds 2380.909090 (was 2560.8); two `ReservationReleased` events of 2.107438016528925619 (`debt_capped`).
+
+The committed real-weekend scenario files under `testdata/scenarios/real` were regenerated from the builder (D-94 rounding adds one token unit per bucket; the NVDA 2026-11-06 deposit is 6500000.000001). They are not golden reports.
+
+## Report content (docs/benchmark/report.md)
+
+Sections: Comparison (13 columns including fill volume in USD, borrower loss per dollar repaid, unresolved exposure), Impact sweep (explains why it is non-monotonic for A, A-partial, C and E), Liquidity cliff (the Kraken book step as real data and the reason A walks away; measured points per asset), Hedging cost sweep (0, 50, 150 bp), LTV sensitivity, LLTV sweep (60, 70, 75, 80, 85%, book from LLTV-1000 bp to LLTV, every report weekend and shock), Weekends, Weeknight closures, Per-position breakdown, Data coverage (TSLA, NVDA, META, COIN, MSTR), Chainlink comparison, Caveats. Positions are labelled "stylized (not measured)" in the introduction, next to the comparison, in every per-run table caption and in the caveats.
+
+## Open problems
+
+- The four test conflicts above.
+- A facility fill refused by the health check (discount not below 1 - LTV, so LTV between 95% and 100% at a 5% discount) is retried every tick and the capacity book copies all its reservations on each retry: 3000 refusals take 23 s without -race and over 3 minutes with it in one severe-shock run at LLTV 85%. The report works around it for the shocks (five-minute tick in the LLTV sweep, PROVISIONAL D-105); the cause is in `internal/domain/capacity` (`Book.own`, quadratic copy-on-write) and was left alone.
+- The LLTV sweep and the LTV sensitivity cover weekends and shocks only; weeknights are not swept (D-98 names weekends and shocks; also a run-time bound).
+- `TestFR_BT_04_JSONIsCanonical` and the others above stay red until the test author acts.

@@ -394,28 +394,31 @@
     {
       "seq": 31,
       "at": "2026-02-07T12:50:00Z",
+      "name": "ReservationReleased",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {
+        "quantity": "2.107438016528925619",
+        "reason": "debt_capped"
+      }
+    },
+    {
+      "seq": 32,
+      "at": "2026-02-07T12:50:00Z",
       "name": "LiquidationSettling",
       "asset": "TSLAx",
       "ref": "s2",
       "detail": {}
     },
     {
-      "seq": 32,
-      "at": "2026-02-07T12:50:00Z",
-      "name": "ReservationConsumed",
-      "asset": "TSLAx",
-      "ref": "s1",
-      "detail": {}
-    },
-    {
       "seq": 33,
       "at": "2026-02-07T12:50:00Z",
-      "name": "LiquidationFilled",
+      "name": "ReservationReleased",
       "asset": "TSLAx",
-      "ref": "s1",
+      "ref": "s2",
       "detail": {
-        "proceeds": "2560.800000",
-        "shortfall": "0.000000"
+        "quantity": "2.107438016528925619",
+        "reason": "debt_capped"
       }
     },
     {
@@ -423,7 +426,7 @@
       "at": "2026-02-07T12:50:00Z",
       "name": "ReservationConsumed",
       "asset": "TSLAx",
-      "ref": "s2",
+      "ref": "s1",
       "detail": {}
     },
     {
@@ -431,14 +434,33 @@
       "at": "2026-02-07T12:50:00Z",
       "name": "LiquidationFilled",
       "asset": "TSLAx",
-      "ref": "s2",
+      "ref": "s1",
       "detail": {
-        "proceeds": "2560.800000",
+        "proceeds": "2380.909090",
         "shortfall": "0.000000"
       }
     },
     {
       "seq": 36,
+      "at": "2026-02-07T12:50:00Z",
+      "name": "ReservationConsumed",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {}
+    },
+    {
+      "seq": 37,
+      "at": "2026-02-07T12:50:00Z",
+      "name": "LiquidationFilled",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {
+        "proceeds": "2380.909090",
+        "shortfall": "0.000000"
+      }
+    },
+    {
+      "seq": 38,
       "at": "2026-02-09T01:00:00Z",
       "name": "MarketPhaseChanged",
       "asset": "TSLAx",
@@ -450,7 +472,7 @@
       }
     },
     {
-      "seq": 37,
+      "seq": 39,
       "at": "2026-02-09T01:15:00Z",
       "name": "MarketPhaseChanged",
       "asset": "TSLAx",
@@ -462,7 +484,7 @@
       }
     },
     {
-      "seq": 38,
+      "seq": 40,
       "at": "2026-02-09T14:30:00Z",
       "name": "MarketPhaseChanged",
       "asset": "TSLAx",
@@ -474,19 +496,19 @@
       }
     },
     {
-      "seq": 39,
+      "seq": 41,
       "at": "2026-02-09T14:30:00Z",
       "name": "CommitmentExpired",
       "asset": "TSLAx",
       "ref": "c-a",
       "detail": {
-        "consumed_quantity": "60.000000000000000000",
-        "expired_quantity": "40.000000000000000000",
+        "consumed_quantity": "55.785123966942148762",
+        "expired_quantity": "44.214876033057851238",
         "provider": "prov-a"
       }
     },
     {
-      "seq": 40,
+      "seq": 42,
       "at": "2026-02-09T14:30:00Z",
       "name": "CommitmentExpired",
       "asset": "TSLAx",
@@ -498,19 +520,19 @@
       }
     },
     {
-      "seq": 41,
+      "seq": 43,
       "at": "2026-02-09T14:30:00Z",
       "name": "EscrowUnlocked",
       "asset": "",
       "ref": "c-a",
       "detail": {
-        "amount": "6518.400000",
+        "amount": "6878.181820",
         "provider": "prov-a",
         "purpose": "commitment"
       }
     },
     {
-      "seq": 42,
+      "seq": 44,
       "at": "2026-02-09T14:30:00Z",
       "name": "FeeFinalized",
       "asset": "",
@@ -521,7 +543,7 @@
       }
     },
     {
-      "seq": 43,
+      "seq": 45,
       "at": "2026-02-09T14:30:00Z",
       "name": "EscrowUnlocked",
       "asset": "",
@@ -533,7 +555,7 @@
       }
     },
     {
-      "seq": 44,
+      "seq": 46,
       "at": "2026-02-09T14:30:00Z",
       "name": "FeeFinalized",
       "asset": "",
@@ -544,7 +566,7 @@
       }
     },
     {
-      "seq": 45,
+      "seq": 47,
       "at": "2026-02-09T14:45:00Z",
       "name": "MarketPhaseChanged",
       "asset": "TSLAx",
@@ -563,8 +585,8 @@
       "asset": "TSLAx",
       "state": "filled",
       "cancel_reason": "",
-      "quantity": "30.000000000000000000",
-      "filled_quantity": "30.000000000000000000",
+      "quantity": "27.892561983471074381",
+      "filled_quantity": "27.892561983471074381",
       "shortfall": "0.000000",
       "sequence": 1
     },
@@ -574,8 +596,8 @@
       "asset": "TSLAx",
       "state": "filled",
       "cancel_reason": "",
-      "quantity": "30.000000000000000000",
-      "filled_quantity": "30.000000000000000000",
+      "quantity": "27.892561983471074381",
+      "filled_quantity": "27.892561983471074381",
       "shortfall": "0.000000",
       "sequence": 2
     }
@@ -586,7 +608,7 @@
       "ref": "s1",
       "source": "commitment",
       "provider": "prov-a",
-      "quantity": "30.000000000000000000",
+      "quantity": "27.892561983471074381",
       "price": "85.360000"
     },
     {
@@ -594,7 +616,7 @@
       "ref": "s2",
       "source": "commitment",
       "provider": "prov-a",
-      "quantity": "30.000000000000000000",
+      "quantity": "27.892561983471074381",
       "price": "85.360000"
     }
   ],
@@ -612,9 +634,9 @@
   "providers": [
     {
       "id": "prov-a",
-      "total": "94878.400000",
+      "total": "95238.181820",
       "locked": "0.000000",
-      "free": "94878.400000",
+      "free": "95238.181820",
       "accrued_fees": "10.000000"
     },
     {
