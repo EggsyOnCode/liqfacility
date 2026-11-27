@@ -54,8 +54,11 @@ type SettlementInstruction struct {
 	// rounded down (D-13). It is sized so that it does not exceed the remaining
 	// debt (D-28).
 	Proceeds shared.Money
-	// ReferencePrice is the fill's reference price; the on-chain floor check
-	// requires Price >= oracle x (1 - MaxDiscount) (I9, D-28). Rounding rule
+	// ReferencePrice is the fill's reference price, the one the health check used
+	// (the price read at the decision instant, D-69). It is informational on
+	// chain: the contract reads its own oracle and never trusts this field, and an
+	// implementation must not enforce it. The on-chain floor check requires
+	// Price >= oracle x (1 - MaxDiscount) (I9, D-28). Rounding rule
 	// (D-57): the facility rounds the floor Price up and Proceeds down at 6
 	// decimals (D-13), so a fill priced exactly at the floor can come out one raw
 	// USDC unit below the on-chain floor. The on-chain check therefore tolerates

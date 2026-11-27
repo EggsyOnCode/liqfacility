@@ -588,8 +588,16 @@ type LiquidationCancelled struct {
 // Name returns NameLiquidationCancelled.
 func (LiquidationCancelled) Name() string { return NameLiquidationCancelled }
 
-// LiquidationReturnedToVenue is raised when a Queued request that no auction
-// filled returns to the venue for normal liquidation (FR-LIQ-11, D-14).
+// LiquidationReturnedToVenue is raised by Liquidation when a request that no
+// auction or commitment filled goes back to the venue for normal liquidation
+// (FR-LIQ-11, D-14, D-67). The rule is: a request that is Queued, or is about to
+// be requeued, while the asset's phase is Open is returned to the venue. It
+// applies (a) at the MarketPhaseChanged to Open, to every Queued request of the
+// asset, after the auction's AuctionCleared has been handled, and (b) at once, in
+// place of LiquidationQueued, to any requeue while the phase is Open
+// (SettlementFailed, FillRefused, TTL expiry, split remainders). A returned
+// request is final, holds no queue mark (D-65 sibling check applies) and no
+// reservation.
 type LiquidationReturnedToVenue struct {
 	Meta
 	// RequestID identifies the request.
@@ -644,7 +652,8 @@ func (LiquidationSplit) Name() string { return NameLiquidationSplit }
 // SettlementFailed is raised by Liquidation once every leg of a Settling request
 // is final and at least one leg failed after N retries (FR-LIQ-13, D-23, D-49).
 // The failed legs' reservations are released (ReservationReleased) and their
-// quantity is requeued at the head keeping the request's sequence. If no leg
+// quantity is requeued at the head keeping the request's sequence, or, when the
+// asset's phase is Open by then, returned to the venue instead (D-67). If no leg
 // settled, the request itself returns Settling to Queued and RequeuedRequestID is
 // the request's own ID. If some legs settled, the request keeps the settled
 // quantity and moves to Filled or Auctioned, and the failed quantity moves to a
@@ -688,7 +697,9 @@ func (SettlementFailed) Name() string { return NameSettlementFailed }
 // queue head with its sequence through LiquidationQueued (QueueReasonFillRefused),
 // Reserved to Queued or InAuction to Queued. Liquidation does not retry the request
 // before a reference price observed after OccurredAt is available, so a refusal
-// cannot loop within one tick. The venue gateway is told.
+// cannot loop within one tick. When the asset's phase is Open, the request is
+// returned to the venue instead of requeued (D-67). The ReferencePrice is the
+// price read at the decision instant (D-69). The venue gateway is told.
 type FillRefused struct {
 	Meta
 	// RequestID identifies the request whose fill was refused.

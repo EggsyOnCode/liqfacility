@@ -158,6 +158,7 @@ const (
 	// QueueReasonReservationExpired means the reservation TTL lapsed and the request returned to the head (FR-COM-07).
 	QueueReasonReservationExpired QueueReason = "reservation_expired"
 	// QueueReasonAuctionUnfilled means an auction sell order did not fill and returned to the head (FR-AUC-07).
+	// Every queue reason applies only while the asset's phase is not Open; in Open the request goes to ReturnedToVenue instead (D-67).
 	QueueReasonAuctionUnfilled QueueReason = "auction_unfilled"
 	// QueueReasonSettlementFailed means settlement failed after N retries and the request returned to the head (FR-LIQ-13).
 	QueueReasonSettlementFailed QueueReason = "settlement_failed"

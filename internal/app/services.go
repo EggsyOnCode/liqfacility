@@ -40,12 +40,20 @@ type LiquidationService interface {
 	// Cure removes a request from the queue or releases its reservation because
 	// the borrower repaid or added collateral (FR-LIQ-08). A request in Settling
 	// or a final state returns shared.ErrInvalidTransition; a request of another
-	// venue returns shared.ErrNotFound (NFR-07, D-66).
+	// venue returns shared.ErrNotFound (NFR-07, D-66). A request InAuction can be
+	// cured only while its auction is Collecting; once the auction has cleared
+	// (AuctionRepo.Open no longer returns it) until Liquidation's fill decision
+	// resolves the request, Cure returns shared.ErrInvalidTransition (D-68). The
+	// venue-side watcher treats that as retryable.
 	Cure(ctx context.Context, cmd CureLiquidation) error
 	// Cancel cancels a request with a reason (FR-LIQ-12, D-14). It is allowed from
 	// Pending, Reserved, Queued and InAuction; any other state returns
 	// shared.ErrInvalidTransition; a request of another venue returns
-	// shared.ErrNotFound (NFR-07, D-66).
+	// shared.ErrNotFound (NFR-07, D-66). As for Cure, a request InAuction after
+	// its auction has cleared is not cancellable and returns
+	// shared.ErrInvalidTransition (D-68), so every leg of AuctionCleared.Fills
+	// reaches Settling, FillRefused or DroppedFillIDs and every filled bid lock is
+	// released (FR-AUC-04, D-56).
 	Cancel(ctx context.Context, cmd CancelLiquidation) error
 	// Status returns the current view of a request, or shared.ErrNotFound.
 	Status(ctx context.Context, id shared.RequestID) (RequestView, error)
@@ -129,5 +137,18 @@ type Scheduler interface {
 	// close, and the reconciliation job when scheduler.reconciliation_interval has
 	// elapsed. It never sleeps and never calls the wall clock: every instant is
 	// now or a value derived from it.
+	//
+	// Order (D-67, D-69; the golden reports of FR-BT-04 depend on it). Assets are
+	// processed in ascending AssetID order. Within an asset, the instants in
+	// (cursor, now] are processed in ascending order, and at one instant: (1) the
+	// auction due to close clears and, because the EventPublisher is synchronous,
+	// Liquidation's reactions (fill decisions, requeues) complete; (2) the phase
+	// transition is applied and published, and Liquidation's return-to-venue sweep
+	// on a transition to Open completes (D-67); (3) a transition into Reopening
+	// opens its auction. After all instants: (4) TTL expiry of Reserved slices;
+	// (5) window end and commitment expiry; (6) SettlementDriver.RunDue, so a leg
+	// decided in this tick is first attempted in this tick; (7) phase
+	// republication and queue-mark refresh; (8) the reconciliation job. Then the
+	// cursor is persisted.
 	Tick(ctx context.Context, now time.Time) error
 }
