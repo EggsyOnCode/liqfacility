@@ -94,7 +94,7 @@ func TestFR_BL_15_Section1ShowsFeesBesideTheDiscountCostAndTheirSum(t *testing.T
 	}
 	checked := 0
 	for _, row := range table(sec) {
-		if len(row) != 6 || (row[0] != "D facility" && row[0] != "D+coverage gated facility") {
+		if len(row) != 6 || (row[0] != "D facility" && !strings.HasPrefix(row[0], "D+coverage gated facility")) {
 			continue
 		}
 		disc, err := strconv.Atoi(row[2])
@@ -217,9 +217,9 @@ func TestFR_BL_15_Section5HasCoveragePerWeekendAndTheResidualRiskOfTheBoostBook(
 // FR-BL-15 (6) and D-109: one row per capacity level; each is a headline cell or "not achievable"; the marks follow the figures.
 func TestFR_BL_15_Section6HeadlineRowsAreConsistentWithTheirMarks(t *testing.T) {
 	sec := section(t, md(t), h6)
-	rows := table(sec)
+	rows := tableWithHeader(sec, "Headline lltvBoost")
 	if len(rows) < 3 {
-		t.Fatalf("section 6 table has %d rows", len(rows))
+		t.Fatalf("section 6 per-capacity table has %d rows", len(rows))
 	}
 	header := rows[0]
 	col := map[string]int{}
@@ -227,19 +227,23 @@ func TestFR_BL_15_Section6HeadlineRowsAreConsistentWithTheirMarks(t *testing.T) 
 		col[c] = i
 	}
 	for _, name := range []string{"Capacity", "Headline lltvBoost", "Discount (bp)", "A's bonus (bp)", "Borrower cost incl. fees (bp)",
-		"Provider P&L 0 bp", "Provider P&L 50 bp", "Provider P&L 150 bp", "P&L excl. fees (50 bp)", "Worst scenario P&L (50 bp)", "Marks"} {
+		"Stress", "Provider P&L 0 bp", "Provider P&L 50 bp", "Provider P&L 150 bp", "P&L excl. fees (50 bp)", "Worst scenario P&L (50 bp)", "Marks"} {
 		if _, ok := col[name]; !ok {
 			t.Fatalf("section 6 header %v lacks %q", header, name)
 		}
 	}
 	levels := report.ReducedBacktest().CapacitySweepBP
 	data := rows[2:]
-	if len(data) != len(levels) {
-		t.Fatalf("%d capacity rows, want %d", len(data), len(levels))
+	// D-130: one row per capacity level and stress level (calibrated, then 15%).
+	if len(data) != 2*len(levels) {
+		t.Fatalf("%d capacity rows, want %d (a row per capacity and stress level)", len(data), 2*len(levels))
 	}
 	for i, row := range data {
-		if want := fmt.Sprintf("%d%%", levels[i]/100); row[col["Capacity"]] != want {
+		if want := capacityCell(levels[i/2]); row[col["Capacity"]] != want {
 			t.Errorf("row %d capacity %q, want %q", i, row[col["Capacity"]], want)
+		}
+		if want := []string{"calibrated", "15%"}[i%2]; !strings.Contains(row[col["Stress"]], want) {
+			t.Errorf("row %d stress %q, want %q", i, row[col["Stress"]], want)
 		}
 		if strings.Contains(row[col["Headline lltvBoost"]], "not achievable") {
 			continue
@@ -259,6 +263,44 @@ func TestFR_BL_15_Section6HeadlineRowsAreConsistentWithTheirMarks(t *testing.T) 
 			t.Errorf("row %v: fragile mark %v, want %v (worst scenario negative)", row, got, want)
 		}
 	}
+}
+
+// capacityCell is how a capacity level is printed: "75% (capital-heavy)" from 75% (D-130 (2)), "25%" below.
+func capacityCell(bp int) string {
+	if bp >= 7500 {
+		return fmt.Sprintf("%d%% (capital-heavy)", bp/100)
+	}
+	return fmt.Sprintf("%d%%", bp/100)
+}
+
+// tableWithHeader returns the rows of the first table of sec whose header row has a cell equal to head.
+func tableWithHeader(sec, head string) [][]string {
+	var cur [][]string
+	flush := func() [][]string {
+		if len(cur) > 0 {
+			for _, c := range cur[0] {
+				if c == head {
+					return cur
+				}
+			}
+		}
+		return nil
+	}
+	for _, line := range strings.Split(sec, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "|") {
+			if r := flush(); r != nil {
+				return r
+			}
+			cur = nil
+			continue
+		}
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		cur = append(cur, cells)
+	}
+	return flush()
 }
 
 func isPositive(cell string) bool {
@@ -348,7 +390,7 @@ func TestFR_BL_15_CommittedFullReportHasTheSixSectionsInOrder(t *testing.T) {
 	}
 	sec6 := section(t, doc, h6)
 	for _, v := range full.CapacitySweepBP {
-		mustContain(t, sec6, fmt.Sprintf("| %d%% |", v/100))
+		mustContain(t, sec6, "| "+capacityCell(v)+" |")
 	}
 	for _, v := range full.DiscountSweepBP {
 		mustContain(t, section(t, doc, h4), fmt.Sprintf("%d bp", v))

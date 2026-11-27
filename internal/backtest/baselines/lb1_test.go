@@ -49,7 +49,7 @@ func covInput(t testing.TB, positions ...baselines.Position) baselines.Input {
 func covParams(t testing.TB, capacityBP int64) baselines.CoverageParams {
 	t.Helper()
 	return baselines.CoverageParams{
-		CapacityBP: bp(t, capacityBP), StressDropBP: bp(t, 1500), TargetBufferBP: bp(t, 500), DiscountCapBP: bp(t, 1000),
+		CapacityBP: capacityBP, StressDropBP: bp(t, 1500), TargetBufferBP: bp(t, 500), DiscountCapBP: bp(t, 1000),
 	}
 }
 

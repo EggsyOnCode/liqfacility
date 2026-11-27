@@ -246,8 +246,10 @@ func TestFR_BL_06_ReportHasASparklinePerRealWeekend(t *testing.T) {
 	if strings.Contains(doc, "<svg") {
 		t.Error("PROVISIONAL choice: charts are Markdown tables and ASCII sparklines, no SVG")
 	}
-	if len(generated(t).Files) != 0 {
-		t.Errorf("no chart files expected with inline sparklines, got %d", len(generated(t).Files))
+	// The only extra file is the chart-ready series of D-130 (3).
+	files := generated(t).Files
+	if _, ok := files["required_capacity.csv"]; !ok || len(files) != 1 {
+		t.Errorf("want exactly required_capacity.csv as an extra file, got %d files", len(files))
 	}
 }
 

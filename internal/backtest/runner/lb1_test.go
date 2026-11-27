@@ -153,7 +153,7 @@ func TestFR_BL_14_WithCommitmentSetsQuantityDiscountAndDeposit(t *testing.T) {
 
 func TestFR_BL_14_WithCommitmentRejectsBadInputs(t *testing.T) {
 	sc := lb1Scenario("90.000000", time.Minute, time.Hour)
-	for _, c := range []struct{ share, disc int64 }{{0, 300}, {10001, 300}, {2500, 0}, {2500, 5001}} {
+	for _, c := range []struct{ share, disc int64 }{{0, 300}, {50001, 300}, {2500, 0}, {2500, 5001}} {
 		if _, err := runner.WithCommitment(sc, c.share, c.disc); err == nil {
 			t.Errorf("share %d discount %d accepted", c.share, c.disc)
 		}
