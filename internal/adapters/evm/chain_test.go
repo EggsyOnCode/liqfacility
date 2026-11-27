@@ -20,7 +20,11 @@ func phaseOnChain(t testing.TB, r *rig, a shared.AssetID) shared.MarketPhase {
 	if !ok {
 		t.Fatalf("no token for %s", a)
 	}
-	switch v := r.f.Phases.Call(t, "phaseOf", tok.Addr)[0].(uint8); v {
+	v, isU8 := r.f.Phases.Call(t, "phaseOf", tok.Addr)[0].(uint8)
+	if !isU8 {
+		t.Fatalf("phaseOf returned a non-uint8 value")
+	}
+	switch v {
 	case 0:
 		return shared.MarketPhaseOpen
 	case 1:

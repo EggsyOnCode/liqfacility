@@ -83,7 +83,10 @@ func TestD25_PublishPhaseUsesThePhaseOracleEnumAndTheAssetsToken(t *testing.T) {
 	for phase, want := range map[shared.MarketPhase]uint8{shared.MarketPhaseClosed: 1, shared.MarketPhaseReopening: 2, shared.MarketPhaseOpen: 0} {
 		noErr(t, r.gw.PublishPhase(ctx, a, phase, at(8*time.Hour)))
 		rec := r.f.Phases.Call(t, "recordOf", r.f.Tokens[a].Addr)[0]
-		got := reflect.ValueOf(rec).FieldByName("Phase").Interface().(uint8)
+		got, isU8 := reflect.ValueOf(rec).FieldByName("Phase").Interface().(uint8)
+		if !isU8 {
+			t.Fatalf("recordOf Phase field is not a uint8")
+		}
 		if got != want {
 			t.Fatalf("PublishPhase(%s) stored enum %d, want %d", phase, got, want)
 		}
