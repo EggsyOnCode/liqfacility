@@ -107,6 +107,13 @@ func facCells(runs []*gridRes, coverage bool, bi, c, di int) []baselines.Scenari
 	return out
 }
 
+func nonNil(c []baselines.ScenarioCell) []baselines.ScenarioCell {
+	if c == nil {
+		return []baselines.ScenarioCell{}
+	}
+	return c
+}
+
 // strategyRow is one row of a per-strategy table: a label, an impact column and a cell source per lltvBoost index.
 type strategyRow struct {
 	label, impact string
@@ -549,7 +556,7 @@ func (b *bench) section6(d *doc, runs []*gridRes) {
 	gate, _ := shared.NewBasisPoints(gateHedgeBP)
 	d.line(headSummary)
 	d.blank()
-	d.line("For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at %d bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's borrower cost including fees (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, %d bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. \"not achievable\" means no lltvBoost qualifies at any swept discount.", gateHedgeBP, gateHedgeBP)
+	d.line("For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at %d bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run; the column below) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, %d bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. \"not achievable\" means no lltvBoost qualifies at any swept discount.", gateHedgeBP, gateHedgeBP)
 	d.blank()
 	head := []string{"Capacity", "Headline lltvBoost", "Discount (bp)", "A's bonus (bp)", "Borrower cost incl. fees (bp)"}
 	for _, h := range shown {
@@ -561,7 +568,7 @@ func (b *bench) section6(d *doc, runs []*gridRes) {
 		var cands []baselines.Candidate
 		for bi, v := range bt.LLTVBoostSweepBP {
 			for dj, ds := range bt.DiscountSweepBP {
-				cands = append(cands, baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj)})
+				cands = append(cands, baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj), CostCells: nonNil(facCells(runs, false, bi, ci, dj))})
 			}
 		}
 		h, err := baselines.SelectHeadline(int64(cp), cands, bps, gate)
@@ -607,7 +614,7 @@ func (b *bench) qualificationMatrix(d *doc, runs []*gridRes, gate shared.BasisPo
 		for ci, cp := range bt.CapacitySweepBP {
 			parts := make([]string, 0, len(bt.DiscountSweepBP))
 			for dj, ds := range bt.DiscountSweepBP {
-				q, err := baselines.Evaluate(baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj)}, gate)
+				q, err := baselines.Evaluate(baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj), CostCells: nonNil(facCells(runs, false, bi, ci, dj))}, gate)
 				if err != nil && b.err == nil {
 					b.err = err
 				}

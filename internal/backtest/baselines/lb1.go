@@ -257,10 +257,21 @@ func HighestZeroBadDebt(rows []LLTVBadDebt) (int64, bool) {
 	return best, best > 0
 }
 
-// Candidate is D+coverage at one lltvBoost and provider discount of one capacity level, over every scenario of the run.
+// Candidate is one lltvBoost and provider discount of one capacity level, over every scenario of the run. Cells are
+// D+coverage's: the zero-bad-debt and provider P&L conditions are read from them. CostCells are D's cells at the same
+// cell: the borrower-cost condition is read from them (FR-BL-15 (6), D-109). A nil CostCells means the cost is read
+// from Cells.
 type Candidate struct {
 	LLTVBoostBP, DiscountBP int64
 	Cells                   []ScenarioCell
+	CostCells               []ScenarioCell
+}
+
+func (c Candidate) costCells() []ScenarioCell {
+	if c.CostCells != nil {
+		return c.CostCells
+	}
+	return c.Cells
 }
 
 // HedgePnL is the aggregate provider P&L including fees at one hedging cost.
@@ -278,7 +289,7 @@ type Headline struct {
 	DiscountBP  int64
 	// ABonusBP is A's bonus at that LLTV, LIF - 1 in basis points.
 	ABonusBP int64
-	// CostInclFeesBP is D+coverage's borrower cost including fees at the cell.
+	// CostInclFeesBP is D's borrower cost including fees at the cell (the cost gate, D-109).
 	CostInclFeesBP int64
 	// PnLByHedge is the aggregate provider P&L including fees at each shown hedging cost.
 	PnLByHedge []HedgePnL
@@ -303,7 +314,9 @@ type Qualification struct {
 	NoScenarios bool
 	// ABonusBP is A's bonus at the candidate's lltvBoost.
 	ABonusBP int64
-	Totals   Totals
+	// Totals are D+coverage's (bad debt, P&L); CostTotals are D's (the borrower cost).
+	Totals     Totals
+	CostTotals Totals
 }
 
 // Qualifies is true when no condition fails.
@@ -321,15 +334,19 @@ func Evaluate(c Candidate, gate shared.BasisPoints) (Qualification, error) {
 	if err != nil {
 		return Qualification{}, err
 	}
+	ct, err := Aggregate(c.costCells(), gate)
+	if err != nil {
+		return Qualification{}, err
+	}
 	bonus := LIFBP(boost) - shared.BasisPointsDenominator
 	return Qualification{
-		BadDebt: t.BadDebt.Sign() > 0, PnLNotPositive: t.PnL.Sign() <= 0, CostNotBelowBonus: t.CostInclFeesBP >= bonus,
-		NoScenarios: len(c.Cells) == 0, ABonusBP: bonus, Totals: t,
+		BadDebt: t.BadDebt.Sign() > 0, PnLNotPositive: t.PnL.Sign() <= 0, CostNotBelowBonus: ct.CostInclFeesBP >= bonus,
+		NoScenarios: len(c.Cells) == 0 || len(c.costCells()) == 0, ABonusBP: bonus, Totals: t, CostTotals: ct,
 	}, nil
 }
 
 // SelectHeadline picks the headline of one capacity level: the highest lltvBoost at which D+coverage has zero bad
-// debt over every scenario AND the aggregate provider P&L at the gate hedging cost is positive AND D+coverage's borrower
+// debt over every scenario AND the aggregate provider P&L at the gate hedging cost is positive AND D's borrower
 // cost including fees is strictly below A's bonus at that LLTV. Among the discounts that qualify at that lltvBoost the
 // lowest is chosen (the cheapest for borrowers). The other hedging costs in hedges are shown, not gated (D-109). A
 // candidate without scenarios never qualifies. An empty hedge list is shared.ErrInvalidValue.
@@ -355,7 +372,7 @@ func SelectHeadline(capacityBP int64, cands []Candidate, hedges []shared.BasisPo
 		t := q.Totals
 		h := Headline{
 			CapacityBP: capacityBP, Achievable: true, LLTVBoostBP: c.LLTVBoostBP, DiscountBP: c.DiscountBP, ABonusBP: q.ABonusBP,
-			CostInclFeesBP: t.CostInclFeesBP, PnLExFees: t.PnLExFees, WorstScenarioPnL: t.WorstScenarioPnL, WorstScenario: t.WorstScenario,
+			CostInclFeesBP: q.CostTotals.CostInclFeesBP, PnLExFees: t.PnLExFees, WorstScenarioPnL: t.WorstScenarioPnL, WorstScenario: t.WorstScenario,
 			FeeDependent: t.PnLExFees.Sign() <= 0, Fragile: t.WorstScenarioPnL.Sign() < 0,
 		}
 		for _, hedge := range hedges {

@@ -384,14 +384,14 @@ Residual risk of existing boost positions (FR-COV-09): the gate limits new risk 
 
 ## 6. Summary: headline result
 
-For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's borrower cost including fees (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable" means no lltvBoost qualifies at any swept discount.
+For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run; the column below) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable" means no lltvBoost qualifies at any swept discount.
 
 | Capacity | Headline lltvBoost | Discount (bp) | A's bonus (bp) | Borrower cost incl. fees (bp) | Provider P&L 0 bp | Provider P&L 50 bp | Provider P&L 150 bp | P&L excl. fees (50 bp) | Worst scenario P&L (50 bp) | Marks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 5% | 85% | 200 | 471 | 0 | 36652.60 | 36652.60 | 36652.60 | 0.00 | 10.60 (moderate_shock) | fee-dependent |
-| 10% | 85% | 200 | 471 | 1 | 73280.20 | 73280.20 | 73280.20 | 0.00 | 11.20 (moderate_shock) | fee-dependent |
-| 25% | 85% | 200 | 471 | 4 | 183163.00 | 183163.00 | 183163.00 | 0.00 | 13.00 (moderate_shock) | fee-dependent |
-| 50% | 85% | 200 | 471 | 8 | 366301.00 | 366301.00 | 366301.00 | 0.00 | 16.00 (moderate_shock) | fee-dependent |
+| 5% | 85% | 200 | 471 | 204 | 36652.60 | 36652.60 | 36652.60 | 0.00 | 10.60 (moderate_shock) | fee-dependent |
+| 10% | 85% | 200 | 471 | 205 | 73280.20 | 73280.20 | 73280.20 | 0.00 | 11.20 (moderate_shock) | fee-dependent |
+| 25% | 85% | 200 | 471 | 207 | 183163.00 | 183163.00 | 183163.00 | 0.00 | 13.00 (moderate_shock) | fee-dependent |
+| 50% | 85% | 200 | 471 | 210 | 366301.00 | 366301.00 | 366301.00 | 0.00 | 16.00 (moderate_shock) | fee-dependent |
 
 Why each cell qualifies or not, per discount (bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
 
@@ -411,10 +411,10 @@ Why each cell qualifies or not, per discount (bad debt = bad debt in some scenar
 - lltvBoost 80%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
 - lltvBoost 80%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
 - lltvBoost 80%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 85%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 85%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 85%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 85%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 85%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: cost
+- lltvBoost 85%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: cost
+- lltvBoost 85%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: cost
+- lltvBoost 85%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: cost
 
 ## Comparison
 
