@@ -1,30 +1,26 @@
-# L10-api verification (round 2, re-run on HEAD 063d862; no red-fix landed, results identical to round 1)
+# Verification: L10-api (round 4, HEAD 82d20e3)
 
-Verdict: FAIL. The implementation is sound; `make ci` is red only because of defects in red-authored tests (already recorded by the implementer as D-L10-04). Needs a `red-fix:` commit by the test author.
+Verdict: FAIL (one requirement gap, NFR-10; all mechanical gates green).
 
-Environment note: the shell exports GOROOT=go1.22.2; verification used GOROOT=$HOME/.gvm/gos/go1.24.6 GOTOOLCHAIN=local.
-
-## Gates (committed HEAD fce9857, git status clean)
-- make ci: FAIL at `lint` (34 errcheck findings, all in test files: fr_api_01_test.go 22, fr_api_03_test.go 2, fr_api_04_test.go 9, helpers_test.go 1). Remaining steps run by hand: staticcheck FAIL (ST1018 nfr_08_test.go:71, literal U+202E); go test -race: all packages ok except adapters/http (3 failing tests, below); coverage gate OK; archtest OK; nofloat OK.
+## Gates
+- git status --porcelain: clean before the report.
+- make ci: exit 0 (lint, tests incl. race, coverage gate, forge 153 passed).
 - STAGE=L10-api make trace: OK, 7 of 7 IDs covered.
-- test_integrity 9999ca9..HEAD: OK, no test file modified.
-- Frozen packages (domain/shared, domain/events, ports, app interfaces, contracts/src/interfaces): git diff main --stat shows no change.
-- Mutation: skipped, lane has no internal/domain code (adapters only).
-- Dependencies: go.mod adds only prometheus client_golang, otel (+ sdk, stdout exporter, trace) and their transitive deps; within allowlist, pinned.
+- test_integrity: 27722e8 (red-fix, test author) -> HEAD passes (only added test files). 9999ca9 -> HEAD reports the six http test files changed; all changes are the test author's own `red-fix: L10-api round 3` commit 27722e8, none by the implementer.
+- make mutation: skipped; the lane has no internal/domain code (adapters, cmd only).
+- Frozen packages: git diff main --stat on internal/domain/shared, internal/domain/events, internal/ports, contracts/src/interfaces is empty.
+- No float64 in the API path except Prometheus exposition values and log duration; money/quantities are decimal strings; no time.Now outside systemclock.
 
-## Failing tests (all test defects, confirmed against Go net/http client behaviour)
-1. TestFR_API_03_MalformedIdempotencyKeyRejected: header values "new\nline" and "tab\t" are rejected or trimmed by the Go client before reaching the server.
-2. TestNFR_07_ConstantTimeishAuthDoesNotAcceptPrefixes: keys with leading/trailing space are trimmed by the client, so the server sees the exact secret.
-3. TestNFR_10_HTTPLatencyHistogramByRouteNotRawPath: regex `\{[^}]*\}` cannot match a label containing `{id}`.
-Plus lint/staticcheck defects in test files listed above.
+## Requirement review
+- FR-API-01: all routes present, error table covers all 8 shared sentinels with errors.Is, messages do not leak wrapped detail.
+- FR-API-03: slot scoped by principal, method, path, key; same body replays the stored 2xx, different body gives 422; failures free the slot; concurrent duplicates wait for the owner.
+- FR-API-04 / NFR-07: sha256 hash compared in constant time; 401 unknown, 403 wrong role; ownership via principal id for escrow, venue-scoped status (404 for foreign), commands carry principal id.
+- NFR-08: body size limit, content type, strict JSON, key regex.
+- FR-API-02: liqctl present, backtest/bench through injected runner with "not yet wired" default.
 
-## Spec review (implementation)
-- StatusFor table matches FR-API-01 (409/409/422/404/409/409/503/400, errors.Is on wrapped errors, 500 otherwise); client message is sentinel text only.
-- Auth: sha256 hashed keys from config, constant-time compare over all keys, kind and principal enforced (NFR-07, FR-API-04); only /healthz unauthenticated.
-- Idempotency: per principal+method+path+key slot, fingerprint mismatch gives 422, concurrent duplicate waits for owner, 2xx replayed without a second service call; command key namespaced (D-L10-03).
-- No JSON floats on the wire; float64 only for Prometheus values and duration_ms log field.
-- CLI: backtest/bench go through injected Runner, nil gives ErrNotWired.
-- Decisions D-L10-01..04 recorded.
+## Issues
+1. NFR-10 not met by the real process. The domain series liq_queue_depth, liq_available_capacity, liq_fills_total, liq_auction_volume and liq_reservation_expiries_total are defined on http.Metrics (SetQueueDepth, SetAvailableCapacity, AddFills, AddAuctionVolume, AddReservationExpiries), but nothing outside tests ever calls them. cmd/liqfacility/main.go creates the Metrics and serves /metrics, so a scrape of the running service shows only the HTTP latency histogram. The SRS requires Prometheus metrics for queue depth, available capacity, fills, auction volume and reservation expiries. Fix: feed them from the composition root (for example after each Scheduler.Tick and use case, or by observing the event bus) and add a test at the cmd or composition level that proves a scrape after a submit/fill shows non-zero series.
+2. NFR-10 "OpenTelemetry traces across use cases": spans exist only per HTTP request, not per use case. Minor; acceptable if D-43 reads as HTTP-level, but record the choice in decisions.md if so.
+3. configs default has api_keys: [] and http.New rejects no keys, so `liqfacility` without a config exits with an error. Intended, but docs/api.md should say so (check).
 
-## Required to pass
-Test author `red-fix:` commit: fix the three tests, replace unchecked type assertions and `res.Body.Close`, use "‮" escape. Then re-run make ci.
+testDefects: none.
