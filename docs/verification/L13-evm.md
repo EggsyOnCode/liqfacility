@@ -30,3 +30,15 @@ Result: FAIL. HEAD db21e49.
 - Not verified further because the suite is red; golden scenario results were not separately re-run beyond what the failing package run showed.
 
 Required fix (test author, red-fix): lower the fill proceeds, or lock >= 5943.875 USDC, in ready()/the two tests so total settled <= locked.
+
+## Round 3 (verifier): PASS
+
+- Worktree clean at HEAD d41b7e1 before the report (git status --porcelain empty).
+- `make ci`: exit 0 (fmt, vet, lint, staticcheck, race tests incl. evm and watcher against Anvil, coverage, arch, trace, nofloat, gates-selftest, forge fmt, forge test 153/153). No skips.
+- `STAGE=L13-evm make trace`: 4 of 4 IDs covered (FR-LIQ-15, FR-VEN-04, FR-VEN-05, NFR-02).
+- `test_integrity.sh 15d436f HEAD`: reports chain_test.go, settlement_test.go, venue_test.go as modified. All changes come from the two `red-fix:` commits (6a5d9dd, d41b7e1), which D-91 allows. Diffs reviewed: type-assertion guards (lint) and lock/fill amounts corrected so draws fit the 5000 USDC lock (D-55). No assertion weakened. No implementer edit of a red test.
+- Re-ran evm and watcher packages with -v: 84 passes, 0 fail, 0 skip. The shared Settlement and VenueGateway port suites pass against the evm adapters. Scenarios 2, 3, 4 on Anvil equal the in-memory report and satisfy on-chain I7. The Anvil determinism run passes.
+- Code review: routing by venue ID through a registered Route (refRoute for RefVenue; Morpho slot left for M9); Lookup by fill ID before retry (D-23); watcher acts at head >= B+N (default 10), saves a file cursor atomically, holds the cursor on error or Settling, and cancels with LiquidatedElsewhere; no time.Now, float64 or nolint outside tests and bindings. go-ethereum pinned at v1.15.11, matching abigen.
+- Frozen packages (shared, events, ports, app interfaces, contracts/src/interfaces): no diff vs main.
+- Mutation: skipped, the lane adds no internal/domain code.
+- Note (not a defect): watcher_test.go uses time.Now() for a polling deadline in a test file.
