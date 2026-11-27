@@ -1,0 +1,79 @@
+# Makefile for liqfacility. `make ci` mirrors .github/workflows/ci.yml.
+# Go is pinned to gvm go1.24.6; Foundry lives in ~/.foundry/bin; Go tools are
+# installed by `make tools` into .tools/bin (versions recorded in tools.md).
+
+GO_ROOT   := $(HOME)/.gvm/gos/go1.24.6
+export GOROOT := $(GO_ROOT)
+export GOPATH := $(HOME)/go
+export GOTOOLCHAIN := local
+export GOFLAGS :=
+export PATH := $(CURDIR)/.tools/bin:$(GO_ROOT)/bin:$(HOME)/.foundry/bin:$(HOME)/.local/bin:$(PATH)
+
+# Use the locally installed solc 0.8.19 (pinned in contracts/foundry.toml) so
+# Foundry never downloads a compiler.
+ifneq ($(wildcard $(HOME)/.local/bin/solc),)
+export FOUNDRY_SOLC := $(HOME)/.local/bin/solc
+endif
+
+# Pinned tool versions (see tools.md).
+GOLANGCI_LINT_VERSION := v1.64.8
+STATICCHECK_VERSION   := 2025.1.1
+GREMLINS_VERSION      := v0.5.0
+ABIGEN_VERSION        := v1.15.11
+
+.PHONY: gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-fmt tools
+
+ci: fmt-check vet lint staticcheck test cover arch trace nofloat gates-selftest forge-fmt forge-test
+
+fmt-check:
+	@out="$$(gofmt -l cmd internal)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+vet:
+	go vet ./...
+
+lint:
+	golangci-lint run ./...
+
+staticcheck:
+	staticcheck ./...
+
+test:
+	go test -race ./...
+
+cover:
+	scripts/gates/coverage.sh
+
+arch:
+	go test -race -count=1 -run 'TestNFR_12|TestArch_' ./internal/archtest/...
+
+# STAGE selects the IDs enforced (scripts/gates/stage_ids/<STAGE>.txt); empty enforces the whole spec.
+STAGE ?= stage0
+trace:
+	STAGE=$(STAGE) scripts/gates/traceability.sh
+
+trace-full:
+	STAGE= scripts/gates/traceability.sh
+
+nofloat:
+	scripts/gates/nofloat.sh
+
+gates-selftest:
+	scripts/gates/selftest.sh
+
+# Mutation testing on the domain; run separately from `make ci` (make mutation-ci).
+mutation:
+	scripts/gates/mutation.sh
+
+mutation-ci: mutation
+
+forge-fmt:
+	cd contracts && forge fmt --check
+
+forge-test:
+	cd contracts && forge test
+
+tools:
+	GOBIN=$(CURDIR)/.tools/bin go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	GOBIN=$(CURDIR)/.tools/bin go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+	GOBIN=$(CURDIR)/.tools/bin go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)
+	GOBIN=$(CURDIR)/.tools/bin go install github.com/ethereum/go-ethereum/cmd/abigen@$(ABIGEN_VERSION)

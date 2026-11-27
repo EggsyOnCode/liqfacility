@@ -1,0 +1,51 @@
+# golangci-lint v1.64.8 (pinned, see tools.md). No //nolint directives: fix the code.
+run:
+  timeout: 5m
+  go: "1.24"
+  tests: true
+
+linters:
+  disable-all: true
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - forbidigo
+    - gofmt
+
+linters-settings:
+  govet:
+    enable-all: true
+    disable:
+      - fieldalignment
+      - shadow
+  errcheck:
+    check-type-assertions: true
+  forbidigo:
+    analyze-types: true
+    forbid:
+      - p: '^float(32|64)$'
+        msg: "float32/float64 are forbidden in domain and app (NFR-03, D-12); use the fixed-point value objects"
+      - p: '^time\.Now$'
+        msg: "time.Now is forbidden outside adapters/clock (SRS 6.4, D-06); inject a Clock"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  exclude-use-default: false
+  exclude-rules:
+    # float32/float64 are banned only in internal/domain and internal/app, and
+    # only in production code (mirrors scripts/gates/nofloat.sh).
+    - linters: [forbidigo]
+      text: 'float32/float64'
+      path-except: 'internal/(domain|app)/'
+    - linters: [forbidigo]
+      text: 'float32/float64'
+      path: '_test\.go$'
+    # time.Now is allowed only inside the clock adapters and in tests.
+    - linters: [forbidigo]
+      text: 'time\.Now'
+      path: 'internal/adapters/clock/'
+    - linters: [forbidigo]
+      text: 'time\.Now'
+      path: '_test\.go$'

@@ -1,0 +1,4 @@
+# IDs enforced by the traceability gate while only the Stage 0a skeleton exists.
+# Each later stage adds its IDs (or STAGE is unset to enforce the whole spec).
+NFR-11
+NFR-12

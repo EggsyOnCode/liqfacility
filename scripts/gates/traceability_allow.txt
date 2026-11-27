@@ -1,0 +1,3 @@
+# Requirement IDs covered by something other than a named Go/Forge test
+# (benchmark in CI, documentation, manual review). One per line: `ID | reason`.
+# A reason is mandatory. Adding an entry is a decision: record it in docs/decisions.md.
