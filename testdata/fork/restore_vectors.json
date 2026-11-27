@@ -1,0 +1,224 @@
+{
+  "cases": [
+    {
+      "collateral": "200000000000000000000",
+      "debt": "15600000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "100000000",
+      "fill": "95000000",
+      "quantity": "30000000000000000000",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "5850000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "15000000000000000000",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "5400000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "0",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "5625000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "0",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "5625000001",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "66666666667",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6150000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "35000000000000000000",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "7500000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "100000000000000000000",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "9000000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "100000000000000000000",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "7499999999",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "100000000000000000000",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "56250000",
+      "quantity": "100000000000000000000",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "55500000",
+      "quantity": "100000000000000000000",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 100,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "74250000",
+      "quantity": "5000000000000000000",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 1000,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "74250000",
+      "quantity": "34482758620689655173",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 0,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "0",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 8000,
+      "bufferBP": 7999,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "84208864090956942837",
+      "full": false
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "6000000000",
+      "lltvBP": 9150,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "71250000",
+      "quantity": "0",
+      "full": false
+    },
+    {
+      "collateral": "1000000000000000000",
+      "debt": "74000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "100000000",
+      "fill": "95000000",
+      "quantity": "0",
+      "full": false
+    },
+    {
+      "collateral": "1",
+      "debt": "1",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "100000000",
+      "fill": "95000000",
+      "quantity": "1",
+      "full": true
+    },
+    {
+      "collateral": "123456789012345678901",
+      "debt": "9876543210",
+      "lltvBP": 8600,
+      "bufferBP": 300,
+      "underwaterBP": 10000,
+      "reference": "81234567",
+      "fill": "78391357",
+      "quantity": "123456789012345678901",
+      "full": true
+    },
+    {
+      "collateral": "100000000000000000000",
+      "debt": "5850000000",
+      "lltvBP": 8000,
+      "bufferBP": 500,
+      "underwaterBP": 10000,
+      "reference": "75000000",
+      "fill": "75000000",
+      "quantity": "12000000000000000000",
+      "full": false
+    }
+  ]
+}

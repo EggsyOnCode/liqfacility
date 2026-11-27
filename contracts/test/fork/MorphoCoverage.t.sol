@@ -18,45 +18,79 @@ contract MorphoCoverageTest is MorphoForkBase {
     uint256 internal constant ROUND_MARGIN = 1e12;
 
     // ---------------------------------------------------------------------------------
-    // The Go sizing (FR-LIQ-16, D-106) mirrored: q = (D - T*V) / (f - T*r), rounded up.
+    // The Go sizing (liquidation.RestoreQuantity, FR-LIQ-16, D-106) restated in integers, step
+    // for step. A Foundry test cannot call Go, so the restatement is pinned to Go: the test
+    // test_D106_SolidityRestatementMatchesTheGoSizingVectors replays testdata/fork/restore_vectors.json,
+    // which the Go test TestD106_RestoreSizingVectorsMatchTheGoSizingAndTheCommittedFile checks
+    // against liquidation.RestoreQuantity. A divergence of either side fails a test.
     // ---------------------------------------------------------------------------------
 
     function _target(uint256 bufferBp) internal view returns (uint256) {
         return lltv - bufferBp * 1e14;
     }
 
+    /// @dev Units: coll raw (1e18), debt micro-USDC, ref and fill micro-USDC per whole token,
+    ///      bp in basis points. Returns the raw units to sell and whether it is a full sale.
+    function _goSize(
+        uint256 coll,
+        uint256 debt,
+        uint256 lltvBp,
+        uint256 bufferBp,
+        uint256 underwaterBp,
+        uint256 ref,
+        uint256 fill
+    ) internal pure returns (uint256 qty, bool full) {
+        uint256 scaled = debt * 10_000 * 1e18;
+        uint256 value = coll * ref;
+        uint256 t = lltvBp - bufferBp;
+        if (scaled >= value * underwaterBp) return (coll, true);
+        if (scaled <= value * t) return (0, false);
+        if (10_000 * fill <= t * ref) return (coll, true);
+        uint256 den = 10_000 * fill - t * ref;
+        uint256 num = scaled - t * value;
+        qty = (num + den - 1) / den;
+        if (qty > coll) return (coll, true);
+        return (qty, false);
+    }
+
     /// @dev Raw collateral units to sell for the position of `who` at the current oracle price
-    ///      and a fill discount of `dBps`. Zero at or below the target, the whole collateral when
-    ///      underwater or when restoring is impossible or needs more than the collateral.
+    ///      and a fill discount of `dBps`, by the restatement of the Go sizing.
     function _restoreQty(address who, uint256 dBps, uint256 bufferBp) internal returns (uint256) {
-        uint256 debt = _debt(who);
-        uint256 coll = _collateralOf(who);
-        uint256 r = oracle.price() / 1e18; // micro-USDC per whole token
-        uint256 value = coll * r / 1e18;
-        if (debt * WAD >= value * WAD) return coll; // LTV >= 1: underwater, full sale
-        uint256 t = _target(bufferBp);
-        uint256 tv = value * t / WAD;
-        if (debt <= tv) return 0;
-        uint256 f = r * (10_000 - dBps) / 10_000;
-        uint256 tr = r * t / WAD;
-        if (f <= tr) return coll;
-        uint256 num = (debt - tv) * 1e18;
-        uint256 den = f - tr;
-        uint256 q = (num + den - 1) / den;
-        return q > coll ? coll : q;
+        uint256 ref = oracle.price() / 1e18; // micro-USDC per whole token
+        (uint256 q,) =
+            _goSize(_collateralOf(who), _debt(who), lltv / 1e14, bufferBp, 10_000, ref, ref * (10_000 - dBps) / 10_000);
+        return q;
+    }
+
+    function test_D106_SolidityRestatementMatchesTheGoSizingVectors() public view {
+        string memory json = vm.readFile("../testdata/fork/restore_vectors.json");
+        uint256 n;
+        for (; n < 1000; n++) {
+            string memory k = string.concat(".cases[", vm.toString(n), "]");
+            if (!vm.keyExistsJson(json, string.concat(k, ".quantity"))) break;
+            (uint256 q, bool full) = _goSize(
+                _num(json, k, "collateral"),
+                _num(json, k, "debt"),
+                vm.parseJsonUint(json, string.concat(k, ".lltvBP")),
+                vm.parseJsonUint(json, string.concat(k, ".bufferBP")),
+                vm.parseJsonUint(json, string.concat(k, ".underwaterBP")),
+                _num(json, k, "reference"),
+                _num(json, k, "fill")
+            );
+            assertEq(q, _num(json, k, "quantity"), string.concat("quantity of case ", vm.toString(n)));
+            assertEq(full, vm.parseJsonBool(json, string.concat(k, ".full")), "full flag");
+        }
+        assertGe(n, 20, "all vector cases replayed");
+    }
+
+    function _num(string memory json, string memory k, string memory f) internal pure returns (uint256) {
+        return vm.parseUint(vm.parseJsonString(json, string.concat(k, ".", f)));
     }
 
     function _restoreFill(uint256 dBps, uint256 bufferBp) internal returns (uint256 qty) {
         qty = _restoreQty(borrower, dBps, bufferBp);
         if (qty != 0 && qty + ROUND_MARGIN <= _collateralOf(borrower)) qty += ROUND_MARGIN;
     }
-
-
-
-
-
-
-
 
     function _fill(uint256 qty, uint256 paid) internal returns (uint256, uint256, uint256) {
         deal(usdc, address(adapter), paid);
@@ -72,9 +106,7 @@ contract MorphoCoverageTest is MorphoForkBase {
     // D-106: restore-sized Morpho fills
     // =================================================================================
 
-    function test_D106_PositionAboveTheTriggerIsFilledRestoreSizedAndEndsAtOrBelowTheTarget()
-        public
-    {
+    function test_D106_PositionAboveTheTriggerIsFilledRestoreSizedAndEndsAtOrBelowTheTarget() public {
         _open(borrower, P, lltv - 0.02e18);
         _ready();
         assertGe(adapter.ltvOf(borrower), trigger, "above the trigger");
@@ -116,11 +148,9 @@ contract MorphoCoverageTest is MorphoForkBase {
         _ltvAfterAtMostTarget(BUFFER_BP);
     }
 
-    function testFuzz_D106_RestoreSizedFillsEndAtOrBelowTheTarget(
-        uint256 ltvSeed,
-        uint256 dSeed,
-        uint256 bufSeed
-    ) public {
+    function testFuzz_D106_RestoreSizedFillsEndAtOrBelowTheTarget(uint256 ltvSeed, uint256 dSeed, uint256 bufSeed)
+        public
+    {
         uint256 bufferBp = bound(bufSeed, 100, 1000);
         uint256 d = bound(dSeed, 100, 500);
         uint256 t = _target(bufferBp);
@@ -168,9 +198,7 @@ contract MorphoCoverageTest is MorphoForkBase {
         adapter.settleFill(pid(borrower), 40e18, paid, provider);
     }
 
-    function test_D93_UnderwaterFullSaleAtOrAboveMorphosLiquidationPriceSettlesWithBadDebt()
-        public
-    {
+    function test_D93_UnderwaterFullSaleAtOrAboveMorphosLiquidationPriceSettlesWithBadDebt() public {
         _open(borrower, 50, 1.2e18);
         _ready();
         uint256 qty = _restoreQty(borrower, 500, BUFFER_BP);
@@ -234,9 +262,7 @@ contract MorphoCoverageTest is MorphoForkBase {
         _open(borrower, P, lltv - 0.02e18);
         _ready();
         // a count of 0 fails the test if the adapter queries coverage even once
-        vm.expectCall(
-            address(phases), abi.encodeWithSelector(IPhaseOracle.coverageOf.selector), 0
-        );
+        vm.expectCall(address(phases), abi.encodeWithSelector(IPhaseOracle.coverageOf.selector), 0);
         uint256 qty = 10e18;
         _fill(qty, _paid(qty, 500));
     }
@@ -264,9 +290,7 @@ contract MorphoCoverageTest is MorphoForkBase {
         assertFalse(_contains(bytes(src), bytes("lltvBoost")), "lltvBoost in source");
     }
 
-    function testFuzz_FR_COV_10_CoverageNeverChangesAFillsOutcome(uint32 bp, uint64 untilSeed)
-        public
-    {
+    function testFuzz_FR_COV_10_CoverageNeverChangesAFillsOutcome(uint32 bp, uint64 untilSeed) public {
         uint256 snap = vm.snapshotState();
         (uint256 l0, uint256 c0, uint256 d0) = _oneFill();
         vm.revertToState(snap);
