@@ -81,6 +81,10 @@ func Parse(data []byte, loc *time.Location) (*Calendar, error) {
 		}
 		return nil, invalid("yaml: %v", err)
 	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, invalid("trailing yaml document after the calendar")
+	}
 	c := &Calendar{loc: loc, version: doc.Version, years: map[int]bool{},
 		holidays: map[int][]time.Time{}, holiday: map[day]bool{}, early: map[day]int{}}
 	if err := c.loadYears(doc); err != nil {
