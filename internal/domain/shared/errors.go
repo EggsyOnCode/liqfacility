@@ -12,4 +12,5 @@ var (
 	ErrStalePrice         = errors.New("stale price")
 	ErrConflict           = errors.New("conflict")
 	ErrInvalidValue       = errors.New("invalid value")
+	ErrNotFound           = errors.New("not found")
 )

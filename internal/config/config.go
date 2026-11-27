@@ -1,0 +1,290 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config is the one typed configuration of the Committed Liquidation Capacity
+// Facility (NFR-11, D-04). Every tunable named in the SRS and in decisions
+// D-01..D-43 is declared here with a default. Fractions are integer basis
+// points or permille; the configuration contains no floating-point values
+// (NFR-03).
+type Config struct {
+	Market        Market        `yaml:"market"`
+	Capacity      Capacity      `yaml:"capacity"`
+	Pricing       Pricing       `yaml:"pricing"`
+	Liquidation   Liquidation   `yaml:"liquidation"`
+	Auction       Auction       `yaml:"auction"`
+	Settlement    Settlement    `yaml:"settlement"`
+	PhaseOracle   PhaseOracle   `yaml:"phase_oracle"`
+	EVM           EVM           `yaml:"evm"`
+	Concurrency   Concurrency   `yaml:"concurrency"`
+	Scheduler     Scheduler     `yaml:"scheduler"`
+	HTTP          HTTP          `yaml:"http"`
+	Auth          Auth          `yaml:"auth"`
+	Observability Observability `yaml:"observability"`
+	Backtest      Backtest      `yaml:"backtest"`
+}
+
+// Market configures the reference market schedule (FR-MKT, D-05..D-11).
+type Market struct {
+	// Timezone is the IANA zone in which the reference market schedule is
+	// computed (D-06).
+	Timezone string `yaml:"timezone"`
+	// CalendarFile is the versioned NYSE calendar YAML (D-05).
+	CalendarFile string `yaml:"calendar_file"`
+	// ReopeningAuctionDuration is the length of the Reopening market phase and
+	// of the reopening auction collection period (D-07, FR-AUC-02).
+	ReopeningAuctionDuration time.Duration `yaml:"reopening_auction_duration"`
+}
+
+// Capacity configures capacity windows and commitments (FR-COM, I3).
+type Capacity struct {
+	// ReservationTTL releases a reservation not consumed in time (FR-COM-07).
+	ReservationTTL time.Duration `yaml:"reservation_ttl"`
+	// MaxWindow is the longest permitted capacity window (FR-COM-02).
+	MaxWindow time.Duration `yaml:"max_window"`
+	// LeadTime is the minimum time between posting and window start (FR-COM-02).
+	LeadTime time.Duration `yaml:"lead_time"`
+	// MinDiscountBP and MaxDiscountBP bound a commitment's discount factor (FR-COM-02).
+	MinDiscountBP int `yaml:"min_discount_bp"`
+	MaxDiscountBP int `yaml:"max_discount_bp"`
+	// StressMarginBP raises the latest reference price to the stress reference
+	// price used by invariant I3 (D-16).
+	StressMarginBP int `yaml:"stress_margin_bp"`
+	// StressMarginBPByAsset overrides StressMarginBP per asset symbol (section 12.2).
+	StressMarginBPByAsset map[string]int `yaml:"stress_margin_bp_by_asset"`
+}
+
+// Pricing configures reference price handling (FR-LIQ-05, D-16).
+type Pricing struct {
+	// StalenessLimit is the oldest acceptable reference price (FR-LIQ-05).
+	StalenessLimit time.Duration `yaml:"staleness_limit"`
+}
+
+// Liquidation configures the liquidation queue and fill checks (FR-LIQ, D-27).
+type Liquidation struct {
+	// EligibilitySlot is the width of the eligibility-time slot that orders the
+	// liquidation queue before the sequence number breaks ties (I5).
+	EligibilitySlot time.Duration `yaml:"eligibility_slot"`
+	// DefaultDiscountCapBP is the per-market discount cap applied when a market
+	// has no entry in DiscountCapBPByMarket (D-27).
+	DefaultDiscountCapBP int `yaml:"default_discount_cap_bp"`
+	// DiscountCapBPByMarket maps a venue market ID to its discount cap; a
+	// Morpho cap is at most 1 - LLTV (D-27).
+	DiscountCapBPByMarket map[string]int `yaml:"discount_cap_bp_by_market"`
+	// UnderwaterLTVBP is the LTV at or above which a position is underwater and
+	// the fill-time health check lets a fill cap the loss (D-27, FR-LIQ-14).
+	UnderwaterLTVBP int `yaml:"underwater_ltv_bp"`
+}
+
+// Auction configures the reopening auction (FR-AUC).
+type Auction struct {
+	// Duration is the bid collection period (FR-AUC-02, D-07).
+	Duration time.Duration `yaml:"duration"`
+	// IndicativeInterval is how often an indicative clearing price is published (FR-AUC-02).
+	IndicativeInterval time.Duration `yaml:"indicative_interval"`
+	// ShortfallTiebreak enables the shortfall tie-break feature flag.
+	ShortfallTiebreak bool `yaml:"shortfall_tiebreak"`
+}
+
+// Settlement configures fill settlement (FR-LIQ-13, D-23).
+type Settlement struct {
+	// MaxRetries is N, the failed settlement retries before the reservation is
+	// released and the request requeued at the head (D-23).
+	MaxRetries int `yaml:"max_retries"`
+	// RetryBackoff is the wait between settlement retries.
+	RetryBackoff time.Duration `yaml:"retry_backoff"`
+}
+
+// PhaseOracle configures market phase publication (D-25).
+type PhaseOracle struct {
+	// ValidUntilMargin is added to the next scheduled transition to form the
+	// validUntil of a published phase; after expiry the phase reads Open.
+	ValidUntilMargin time.Duration `yaml:"valid_until_margin"`
+}
+
+// EVM configures the evm adapters and the driving watcher (D-26).
+type EVM struct {
+	// ChainID identifies the chain; 8453 is Base.
+	ChainID uint64 `yaml:"chain_id"`
+	// Confirmations is N, the blocks before the watcher acts (FR-LIQ-15).
+	Confirmations int `yaml:"confirmations"`
+	// PollInterval is the watcher's position poll period.
+	PollInterval time.Duration `yaml:"poll_interval"`
+}
+
+// Concurrency configures optimistic concurrency (NFR-04).
+type Concurrency struct {
+	// MaxConflictRetries is how often a use case is retried on a version
+	// conflict before it fails with ErrConflict.
+	MaxConflictRetries int `yaml:"max_conflict_retries"`
+}
+
+// Scheduler configures the clock-driven scheduler (D-11).
+type Scheduler struct {
+	// TickInterval is the scheduler's wake-up period.
+	TickInterval time.Duration `yaml:"tick_interval"`
+	// CursorFile persists the scheduler cursor for exactly-once restart (D-11).
+	CursorFile string `yaml:"cursor_file"`
+}
+
+// HTTP configures the driving HTTP API (FR-API-01).
+type HTTP struct {
+	// Listen is the listen address.
+	Listen string `yaml:"listen"`
+	// ShutdownTimeout bounds graceful shutdown.
+	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
+}
+
+// APIKeyKind says whether an API key belongs to a capital provider or a lending venue (NFR-07).
+type APIKeyKind string
+
+// The permitted API key kinds.
+const (
+	APIKeyProvider APIKeyKind = "provider"
+	APIKeyVenue    APIKeyKind = "venue"
+)
+
+// APIKey is a hashed API key bound to one provider or venue (D-43).
+type APIKey struct {
+	Kind APIKeyKind `yaml:"kind"`
+	// Principal is the provider or venue ID the key may act for.
+	Principal string `yaml:"principal"`
+	// SHA256Hex is the lower-case hex SHA-256 of the secret; secrets are never stored.
+	SHA256Hex string `yaml:"sha256_hex"`
+}
+
+// Auth configures API authentication (NFR-07, D-43).
+type Auth struct {
+	APIKeys []APIKey `yaml:"api_keys"`
+}
+
+// Observability configures logs, metrics and traces (NFR-10, D-43).
+type Observability struct {
+	// LogLevel is one of debug, info, warn, error.
+	LogLevel string `yaml:"log_level"`
+	// MetricsEnabled exposes Prometheus metrics.
+	MetricsEnabled bool `yaml:"metrics_enabled"`
+	// TracesStdout enables the OpenTelemetry stdout exporter.
+	TracesStdout bool `yaml:"traces_stdout"`
+}
+
+// Backtest configures the benchmark and its baselines (FR-BT, FR-BL, D-33..D-36).
+type Backtest struct {
+	// ImpactSweepPermille lists price-impact multipliers in permille
+	// (500, 1000, 2000 are 0.5x, 1x, 2x; D-33).
+	ImpactSweepPermille []int `yaml:"impact_sweep_permille"`
+	// StressThresholdBP is the Monday gap or perp drawdown that labels a
+	// weekend stressed (D-35).
+	StressThresholdBP int `yaml:"stress_threshold_bp"`
+	// StressTopUpBP is the lower threshold used to top up the stressed set (D-35).
+	StressTopUpBP int `yaml:"stress_top_up_bp"`
+	// BaselineBParticipationBP is Baseline B's participation rate in the
+	// underlying market's depth (D-34).
+	BaselineBParticipationBP int `yaml:"baseline_b_participation_bp"`
+	// PositionsFile is the positions input of D-36.
+	PositionsFile string `yaml:"positions_file"`
+	// LTV is the LTV distribution assigned to replayed positions (D-36).
+	LTV LTVDistribution `yaml:"ltv"`
+}
+
+// LTVDistribution spreads replayed positions evenly across Buckets LTVs from
+// StartBP up to EndBP (D-36).
+type LTVDistribution struct {
+	StartBP int `yaml:"start_bp"`
+	// EndBP is the top of the range; 0 means each market's maximum LTV.
+	EndBP   int `yaml:"end_bp"`
+	Buckets int `yaml:"buckets"`
+	// SensitivityStartBPs lists alternative StartBP values for the sensitivity run.
+	SensitivityStartBPs []int `yaml:"sensitivity_start_bps"`
+}
+
+// Default returns the configuration with every default of the SRS and decisions applied.
+func Default() Config {
+	return Config{
+		Market: Market{
+			Timezone:                 "America/New_York",
+			CalendarFile:             "testdata/calendars/nyse.yaml",
+			ReopeningAuctionDuration: 15 * time.Minute,
+		},
+		Capacity: Capacity{
+			ReservationTTL: 15 * time.Minute,
+			MaxWindow:      72 * time.Hour,
+			LeadTime:       time.Hour,
+			MinDiscountBP:  1,
+			MaxDiscountBP:  5000,
+			StressMarginBP: 2000,
+		},
+		Pricing: Pricing{StalenessLimit: 60 * time.Second},
+		Liquidation: Liquidation{
+			EligibilitySlot:      60 * time.Second,
+			DefaultDiscountCapBP: 5000,
+			UnderwaterLTVBP:      10000,
+		},
+		Auction: Auction{
+			Duration:           15 * time.Minute,
+			IndicativeInterval: 30 * time.Second,
+			ShortfallTiebreak:  false,
+		},
+		Settlement:  Settlement{MaxRetries: 3, RetryBackoff: 2 * time.Second},
+		PhaseOracle: PhaseOracle{ValidUntilMargin: 5 * time.Minute},
+		EVM:         EVM{ChainID: 8453, Confirmations: 10, PollInterval: 2 * time.Second},
+		Concurrency: Concurrency{MaxConflictRetries: 3},
+		Scheduler:   Scheduler{TickInterval: time.Second, CursorFile: "scheduler.cursor"},
+		HTTP:        HTTP{Listen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second},
+		Observability: Observability{
+			LogLevel:       "info",
+			MetricsEnabled: true,
+			TracesStdout:   false,
+		},
+		Backtest: Backtest{
+			ImpactSweepPermille:      []int{500, 1000, 2000},
+			StressThresholdBP:        500,
+			StressTopUpBP:            300,
+			BaselineBParticipationBP: 1000,
+			PositionsFile:            "testdata/weekends/positions.yaml",
+			LTV: LTVDistribution{
+				StartBP:             5000,
+				EndBP:               0,
+				Buckets:             5,
+				SensitivityStartBPs: []int{3000, 5000, 7000},
+			},
+		},
+	}
+}
+
+// Parse decodes YAML over the defaults. Unknown keys are an error (D-04). The
+// result is validated.
+func Parse(r io.Reader) (Config, error) {
+	cfg := Default()
+	dec := yaml.NewDecoder(r)
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
+		return Config{}, fmt.Errorf("config: decode: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// ParseBytes is Parse over a byte slice.
+func ParseBytes(b []byte) (Config, error) { return Parse(bytes.NewReader(b)) }
+
+// Load reads, strictly decodes and validates the YAML file at path.
+func Load(path string) (Config, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	return Parse(f)
+}
