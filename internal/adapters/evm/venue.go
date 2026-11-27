@@ -2,7 +2,6 @@ package evm
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -15,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/evm/bindings"
+	"github.com/EggsyOnCode/liqfacility/internal/domain/coverage"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
@@ -221,12 +221,26 @@ func (g *VenueGateway) MarkQueued(ctx context.Context, venue shared.VenueID, pos
 	return nil
 }
 
-// errCoverageUnimplemented is returned by PublishCoverage until the coverage lane lands (stage 6 freeze).
-var errCoverageUnimplemented = errors.New("evm: PublishCoverage unimplemented")
-
-// PublishCoverage implements ports.VenueGateway. Unimplemented at the stage 6 freeze.
-func (g *VenueGateway) PublishCoverage(_ context.Context, _ shared.AssetID, _ int64, _ time.Time) error {
-	return errCoverageUnimplemented
+// PublishCoverage implements ports.VenueGateway: PhaseOracle.setCoverage for the asset's token with the same
+// one-second shift as PublishPhase (D-L13-02 d). A value outside [0, coverage.MaxBP] is ErrInvalidValue.
+func (g *VenueGateway) PublishCoverage(ctx context.Context, asset shared.AssetID, coverageBP int64, validUntil time.Time) error {
+	if coverageBP < 0 || coverageBP > coverage.MaxBP {
+		return fmt.Errorf("%w: coverage %d outside [0, %d]", shared.ErrInvalidValue, coverageBP, coverage.MaxBP)
+	}
+	token, ok := g.tokens[asset]
+	if !ok {
+		return fmt.Errorf("%w: no token for asset %s", shared.ErrNotFound, asset)
+	}
+	until, err := g.validUntilOnChain(validUntil)
+	if err != nil {
+		return err
+	}
+	data, err := g.abis.oracle.Pack("setCoverage", token, uint32(coverageBP), until)
+	if err != nil {
+		return fmt.Errorf("evm: packing setCoverage: %w", err)
+	}
+	_, err = g.snd.send(ctx, g.cfg.Operator, g.cfg.PhaseOracle, data)
+	return err
 }
 
 // ClearQueued implements ports.VenueGateway: RefVenue.clearQueued; clearing an unmarked position is a no-op.
