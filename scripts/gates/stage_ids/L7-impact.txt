@@ -1,0 +1,7 @@
+# Requirement IDs owned by lane L7-impact (M10 inputs built early: impact model, pool depth adapter, benchmark data loaders).
+# FR-BL-06, FR-BL-09 and FR-BT-03 (report content) belong to the report lane; this lane supplies their data (stress labels, LTV sensitivity, impact sweep).
+# NFR-03 and NFR-08 are cross-cutting; they are listed because this lane has dedicated no-float and input-bound tests.
+FR-BL-05
+FR-BT-02
+NFR-03
+NFR-08

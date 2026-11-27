@@ -1,0 +1,24 @@
+version: 1
+as_of: "2026-11-26"
+markets:
+  - id: alpha
+    protocol: kamino
+    chain: solana
+    max_ltv_bp: 6000
+    max_ltv_source: "fixture: documented 60% cap"
+    assets:
+      - symbol: TSLA
+        collateral_usd: "1000000"
+        source: "fixture: verified total"
+      - symbol: NVDA
+        collateral_usd: "500000.5"
+        source: "UNVERIFIED placeholder: fixture"
+  - id: beta
+    protocol: aave-v4
+    chain: base
+    max_ltv_bp: 8000
+    max_ltv_source: "UNVERIFIED placeholder: fixture"
+    assets:
+      - symbol: TSLA
+        collateral_usd: "2000000"
+        source: "UNVERIFIED placeholder: fixture"

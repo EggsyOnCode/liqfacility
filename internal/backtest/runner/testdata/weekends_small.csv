@@ -1,0 +1,5 @@
+symbol,fri_date,mon_date,window_start_utc,window_end_utc,fri_close,mon_open,gap_pct,perp_interval,perp_candles,perp_expected,perp_low,max_drawdown_pct,boats_bars,sun_boats_vwap,basis_fri_perp_vs_close,basis_sun_perp_vs_boats,basis_mon_perp_vs_open,tag,srs_gap5,flags
+TSLA,2025-08-29,2025-09-02,2025-08-29T20:00:00+00:00,2025-09-02T13:30:00+00:00,333.870000,328.230000,-0.016893,,0,0,,,0,,,,,,,no_perp_data;no_boats_data
+TSLA,2025-09-12,2025-09-15,2025-09-12T20:00:00+00:00,2025-09-15T13:30:00+00:00,395.940000,423.130000,0.068672,,0,0,,,60,401.1439,,,,stress,gap5,no_perp_data
+TSLA,2026-01-16,2026-01-20,2026-01-16T21:00:00+00:00,2026-01-20T14:30:00+00:00,437.500000,429.360000,-0.018606,4h,21,21,421.960000,-0.035520,0,,0.006697,,-0.005753,stress,,4h_boundary_coverage;no_boats_data
+NVDA,2026-11-06,2026-11-09,2026-11-06T21:00:00+00:00,2026-11-09T14:30:00+00:00,186.640000,173.065000,-0.072734,15m,262,262,173.100000,-0.072546,60,180.0767,0.000268,-0.007090,0.001185,stress,gap5,
