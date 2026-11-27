@@ -1,0 +1,4 @@
+# Requirement IDs owned by lane LC5-coverage-morpho (Stage 6: coverage; Morpho).
+# FR-COV-10 (coverage is informational for Morpho: the adapter fills regardless of coverage and never reads it; the README's Morpho section states the limitation) is specified by test_FR_COV_10_ / testFuzz_FR_COV_10_ (contracts/test/fork/MorphoCoverage.t.sol) and TestFR_COV_10_ (adapters/evm).
+# D-106 (restore-to-target sizing for Morpho fills, sized by the Go core) is covered by test_D106_ / TestD106_; D-93 (underwater Morpho fills) by test_D93_ / TestD93_. They are not requirement IDs.
+FR-COV-10
