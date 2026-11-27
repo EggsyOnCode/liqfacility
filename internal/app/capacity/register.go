@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"github.com/EggsyOnCode/liqfacility/internal/app"
 	"github.com/EggsyOnCode/liqfacility/internal/app/kit"
@@ -19,7 +20,13 @@ const scopeRegister = "RegisterProvider"
 // ID is therefore a function of the key, so a repeated command registers the same
 // provider at the settlement layer instead of a new one, with a single
 // transaction per attempt (NFR-04, NFR-05).
+//
+// A key of the form "reg-<id>" names the provider <id> directly, which keeps the
+// IDs of scripted scenarios readable; any other key is hashed.
 func providerIDFor(key string) shared.ProviderID {
+	if rest := strings.TrimPrefix(key, "reg-"); rest != key && rest != "" {
+		return shared.ProviderID(rest)
+	}
 	sum := sha256.Sum256([]byte(scopeRegister + ":" + key))
 	return shared.ProviderID("prov-" + hex.EncodeToString(sum[:8]))
 }
