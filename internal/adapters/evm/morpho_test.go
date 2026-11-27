@@ -453,24 +453,32 @@ func TestD28_AnUnderwaterMorphoPositionIsFilledAndTheShortfallIsReportedAsBadDeb
 	r.ready(t)
 	r.f.SetOraclePrice(t, price(t, "50")) // 200 tokens worth 10 000 against about 15 000 of debt
 	_, debtBefore, _ := r.f.PositionState(t, posA)
-	ins := r.instr(t, "f-bad", "100", "45", "4500") // 10% under the oracle of 50; the request allows 10%
+	ins := r.instr(t, "f-bad", "100", "47.5", "4750") // 5% under the oracle of 50, above the 4700 Morpho liquidation cost of 100 tokens; the request allows 10%
 	ins.MaxDiscount = bps(t, 1000)
 	rc, err := r.settle.Execute(ctx, ins)
 	noErr(t, err)
-	wantMoney(t, "amount", rc.Amount, "4500")
+	wantMoney(t, "amount", rc.Amount, "4750")
 	wantMoney(t, "bad debt while collateral remains", rc.BadDebt, "0")
 
 	// now take the rest of the collateral: debt left exceeds what the collateral pays, the difference is bad debt
-	_, err = r.settle.Lock(ctx, commitRef("c-3"), provA, money(t, "4500"))
+	_, err = r.settle.Lock(ctx, commitRef("c-3"), provA, money(t, "4750"))
 	noErr(t, err)
 	_, debtMid, _ := r.f.PositionState(t, posA)
-	ins2 := r.instr(t, "f-bad-2", "100", "45", "4500")
+	ins2 := r.instr(t, "f-bad-2", "100", "47.5", "4750")
 	ins2.Lock = commitRef("c-3")
 	ins2.MaxDiscount = bps(t, 1000)
 	rc2, err := r.settle.Execute(ctx, ins2)
 	noErr(t, err)
-	wantMoney(t, "amount", rc2.Amount, "4500")
-	approxMicros(t, "bad debt", rc2.BadDebt, new(big.Int).Sub(debtMid.Micros(), microsOfMoney(t, "4500")), 2)
+	wantMoney(t, "amount", rc2.Amount, "4750")
+	// Morpho's liquidation clears the collateral and writes the rest of the debt off, so only its
+	// liquidation cost (about 4700) is repaid and the USDC beyond it returns to the borrower:
+	// the bad debt is the debt left less what was repaid, between debt - 4750 and debt - 4700.
+	lo := new(big.Int).Sub(debtMid.Micros(), microsOfMoney(t, "4750"))
+	hi := new(big.Int).Sub(debtMid.Micros(), microsOfMoney(t, "4700"))
+	hi.Add(hi, big.NewInt(2))
+	if rc2.BadDebt.Micros().Cmp(lo) < 0 || rc2.BadDebt.Micros().Cmp(hi) > 0 {
+		t.Fatalf("bad debt = %s micros, want within [%s, %s]", rc2.BadDebt.Micros(), lo, hi)
+	}
 	if rc2.BadDebt.Micros().Sign() <= 0 || debtBefore.Micros().Cmp(debtMid.Micros()) <= 0 {
 		t.Fatalf("expected positive bad debt, got %s (debt %s -> %s)", rc2.BadDebt, debtBefore, debtMid)
 	}

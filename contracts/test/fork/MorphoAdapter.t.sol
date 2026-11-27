@@ -462,7 +462,7 @@ contract MorphoAdapterTest is MorphoForkBase {
         uint256 paid = _paid(10e18, 500);
         _fund(paid);
         vm.prank(address(escrow));
-        vm.expectRevert(IMorphoClosedMarketAdapter.BelowTrigger.selector);
+        vm.expectPartialRevert(IMorphoClosedMarketAdapter.BelowTrigger.selector);
         adapter.settleFill(pid(borrower), 10e18, paid, provider);
         assertEq(_collateralOf(borrower), COLL);
     }
@@ -499,7 +499,7 @@ contract MorphoAdapterTest is MorphoForkBase {
         uint256 paid = _paid(10e18, 500);
         deal(usdc, address(strict), paid);
         vm.prank(address(escrow));
-        vm.expectRevert(IMorphoClosedMarketAdapter.BelowTrigger.selector);
+        vm.expectPartialRevert(IMorphoClosedMarketAdapter.BelowTrigger.selector);
         strict.settleFill(pid(borrower), 10e18, paid, provider);
     }
 
@@ -580,7 +580,7 @@ contract MorphoAdapterTest is MorphoForkBase {
         uint256 paid = _paid(10e18, 1000);
         _fund(paid);
         vm.prank(address(escrow));
-        vm.expectRevert(IMorphoClosedMarketAdapter.WouldWorsenHealth.selector);
+        vm.expectPartialRevert(IMorphoClosedMarketAdapter.WouldWorsenHealth.selector);
         adapter.settleFill(pid(borrower), 10e18, paid, provider);
         assertEq(_collateralOf(borrower), COLL);
     }
@@ -614,6 +614,7 @@ contract MorphoAdapterTest is MorphoForkBase {
 
         // expected outcome by the documented check order
         bytes4 expected;
+        bool expectedBelowLiqPrice;
         if (ltv < trigger) {
             expected = IMorphoClosedMarketAdapter.BelowTrigger.selector;
         } else if (d > cap) {
@@ -623,12 +624,29 @@ contract MorphoAdapterTest is MorphoForkBase {
             uint256 rhs = ltv * 10_000;
             // skip the equality band where rounding decides
             vm.assume(lhs > rhs + 1e16 * 10_000 / 1e4 || lhs + 1e16 * 10_000 / 1e4 < rhs);
-            if (lhs < rhs) expected = IMorphoClosedMarketAdapter.WouldWorsenHealth.selector;
+            if (lhs < rhs) {
+                expected = IMorphoClosedMarketAdapter.WouldWorsenHealth.selector;
+            } else {
+                // Above the LLTV Morpho's own liquidation prices the collateral at its incentive
+                // (discount 1 - 1/LIF, LIF = min(1.15, 1 / (1 - 0.3 * (1 - LLTV)))). A fill
+                // that is accepted there cannot be cheaper than that (PROVISIONAL D-L14-03).
+                vm.assume(ltv + 1e14 < lltv || ltv > lltv + 1e14);
+                if (ltv > lltv) {
+                    uint256 lif = WAD * WAD / (WAD - 0.3e18 * (WAD - lltv) / WAD);
+                    if (lif > 1.15e18) lif = 1.15e18;
+                    uint256 incentiveBps = (WAD - WAD * WAD / lif) / 1e14;
+                    vm.assume(d + 2 < incentiveBps || d > incentiveBps + 2);
+                    if (d > incentiveBps) expectedBelowLiqPrice = true;
+                }
+            }
         }
 
         vm.prank(address(escrow));
-        if (expected != bytes4(0)) {
-            vm.expectRevert(expected);
+        if (expectedBelowLiqPrice) {
+            vm.expectPartialRevert(MorphoClosedMarketAdapter.FillBelowLiquidationPrice.selector);
+            adapter.settleFill(pid(borrower), qty, paid, provider);
+        } else if (expected != bytes4(0)) {
+            vm.expectPartialRevert(expected);
             adapter.settleFill(pid(borrower), qty, paid, provider);
         } else {
             adapter.settleFill(pid(borrower), qty, paid, provider);
@@ -659,22 +677,41 @@ contract MorphoAdapterTest is MorphoForkBase {
     }
 
     function test_D28_UnderwaterPositionIsFilledAndTheShortfallIsReportedAsBadDebt_D53() public {
-        _open(borrower, 50, 1.2e18); // debt 6000, collateral worth 5000
+        // debt 6000 against 100 stock worth 5000: Morpho's liquidation of all the collateral
+        // costs 5000 / LIF (about 4700), so the fill pays at or above that and stays within the
+        // cap. The debt exceeds everything the collateral can pay, so the rest is bad debt.
+        _open(borrower, 50, 1.2e18);
         _ready();
         uint256 debtBefore = _debt(borrower);
-        uint256 paid = _paid(COLL, 1000); // 4500, 10% below the oracle
+        uint256 paid = _paid(COLL, 500); // 4750, 5% below the oracle, above the incentive price
         vm.recordLogs();
         (uint256 repaid, uint256 excess, uint256 bad) = _fill(borrower, COLL, paid);
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        assertEq(repaid, paid);
-        assertEq(excess, 0);
+        // Morpho's liquidation of the whole position clears its collateral and realises the
+        // rest of the debt as bad debt, so USDC beyond the liquidation cost has nothing left to
+        // repay and comes back as excess. Every unit is accounted for.
+        assertGe(repaid, 4700e6, "at least Morpho's liquidation cost is repaid");
+        assertLe(repaid, paid);
+        assertEq(repaid + excess, paid, "every USDC unit is accounted for");
+        assertGt(bad, 0, "debt exceeds all the collateral");
         assertApproxEqAbs(
-            bad, debtBefore - paid, 2, "bad debt is the debt left after the collateral is gone"
+            bad, debtBefore - repaid, 2, "bad debt is the debt left after the collateral is gone"
         );
         assertEq(_collateralOf(borrower), 0);
         (,,,, uint256 fb) = _fillSettled(logs);
         assertEq(fb, bad, "FillSettled carries the bad debt");
-        assertGe(_closedFill(logs).ltvAfter, 1e18 - 1, "reported, not refused");
+        assertEq(_closedFill(logs).ltvAfter, adapter.ltvOf(borrower), "reported, not refused");
+    }
+
+    function test_D28_FillBelowMorphosLiquidationPriceIsRefusedAboveTheLltv() public {
+        _open(borrower, 50, 1.2e18);
+        _ready();
+        uint256 paid = _paid(COLL, 1000); // 4500, within the cap but under 5000 / LIF
+        _fund(paid);
+        vm.prank(address(escrow));
+        vm.expectPartialRevert(MorphoClosedMarketAdapter.FillBelowLiquidationPrice.selector);
+        adapter.settleFill(pid(borrower), COLL, paid, provider);
+        assertEq(_collateralOf(borrower), COLL);
     }
 
     function test_D28_UnderwaterFillMayRaiseTheLtv_ItCapsLossInstead() public {
@@ -831,7 +868,7 @@ contract MorphoAdapterTest is MorphoForkBase {
         _ready();
         uint256 qty = 10e18;
         uint256 paid = _paid(qty, 1000); // 10% discount against a request that allows 5%
-        vm.expectRevert(IFacilityEscrow.BelowFloor.selector);
+        vm.expectPartialRevert(IFacilityEscrow.BelowFloor.selector);
         this.viaEscrowExternal(keccak256("below-floor"), qty, paid, 500);
         assertEq(_collateralOf(borrower), COLL);
     }
