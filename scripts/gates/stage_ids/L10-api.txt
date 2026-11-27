@@ -1,0 +1,9 @@
+# Requirement IDs owned by lane L10-api (M6 driving adapters: adapters/http, observability, adapters/cli).
+# NFR-03 (no floats on the wire) and NFR-05 (idempotency) are exercised through FR-API-03 and the decimal-string tests; they are owned elsewhere.
+FR-API-01
+FR-API-02
+FR-API-03
+FR-API-04
+NFR-07
+NFR-08
+NFR-10

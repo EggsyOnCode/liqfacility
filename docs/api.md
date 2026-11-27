@@ -404,5 +404,16 @@ Prometheus series (`Metrics.Handler()`, served by cmd on a separate listener):
 `liq_queue_depth`, `liq_available_capacity`, `liq_fills_total`,
 `liq_auction_volume`, `liq_reservation_expiries_total` (label `asset`) and
 `liq_http_request_duration_seconds` (labels `method`, `route`, `status`).
-OpenTelemetry spans (one per request, named `METHOD route`) go to the stdout
-exporter when a trace writer is configured.
+OpenTelemetry spans (one per request, named `METHOD route`; per-use-case spans
+are not emitted, see D-L10-01) go to the stdout exporter when a trace writer is
+configured. In `cmd/liqfacility` the business series are fed from the event bus
+after each event (fills, auction volume, TTL expiries, queue depth, available
+capacity) and `/metrics` is served on the API listener.
+
+## Starting the server (API keys required)
+
+`configs/liqfacility.example.yaml` ships with `auth.api_keys: []`. The server
+refuses to start with an empty key set (`http.New` rejects it): this is
+intended, an API with no credentials would either be open or unusable. Add at
+least one key before starting, as `kind` (`provider` or `venue`), `principal`
+and `sha256_hex` of the secret, for example `printf %s "$SECRET" | sha256sum`.
