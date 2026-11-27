@@ -19,6 +19,9 @@ import (
 // package comment and returns its report. It returns an error when setup fails,
 // when a transport error or an unexpected 5xx occurs, or when Scheduler.Tick fails.
 func Run(ctx context.Context, sc *Scenario, opts Options) (*Report, error) {
+	if opts.NewBackend != nil {
+		panic("unimplemented: scenario.Options.NewBackend")
+	}
 	d, err := newDriver(sc, opts)
 	if err != nil {
 		return nil, err
