@@ -1,44 +1,41 @@
-# Verification: lane L1-schedule (M1 market schedule)
+# Verification: lane L1-schedule (M1 market schedule), round 4
 
-Verifier: independent. Verified commit: bff376e (red 63917fb). Result: FAIL (third verification, run on HEAD bff376e).
+Verifier: independent. Verified state: HEAD a71d601 plus the UNCOMMITTED working tree (test-author red-fix per D-L1g: 6 modified files, 1 new test file). Result: PASS on the working tree, conditional on those changes being committed (see issues).
 
 ## Gates
 
 | Check | Result |
 |---|---|
-| `make ci` | FAIL at `test`: 3 tests fail (below). Everything before `test` (fmt-check, vet, lint, staticcheck) passes with the main checkout's `.tools` symlinked in (removed afterwards) |
+| `make ci` (working tree) | OK, rc=0. fmt, vet, lint, staticcheck, `go test -race ./...`, coverage (schedule 96.6%), arch, trace, nofloat, gates selftest, forge fmt/test all pass. The 3 tests that failed in round 3 now pass |
 | `STAGE=L1-schedule make trace` | OK, 6 of 6 IDs covered |
-| `scripts/gates/test_integrity.sh 63917fb HEAD` | FAIL: `filecalendar/trailing_doc_test.go` and `schedule/validity_extra_test.go` were added by the implementer in bff376e. The gate flags any test file touched after the red commit. They are additive and no red test was edited, but the process rule (tests only in red commits) is violated |
+| `scripts/gates/test_integrity.sh 63917fb HEAD` | OK on committed HEAD (D-91: added test files `filecalendar/trailing_doc_test.go`, `schedule/validity_extra_test.go` are allowed and listed). NOTE: the gate compares commits; the uncommitted edits to red-authored `transitions_test.go`, `replayhalts_test.go` and `validity_extra_test.go` are not yet seen by it and will fail it unless committed as a `red-fix:` commit by the test author |
 | Frozen packages vs main (`git diff main --stat`) | unchanged (shared, events, ports, app, contracts/src/interfaces) |
-| `make mutation` | aborts: "failed to gather coverage", because the schedule package test run fails. Efficacy is not measurable on the committed tree. The earlier verifier measured 100% (60 killed, 0 lived, 11 not covered) on a scratch copy with the test bound patched; bff376e adds tests aimed at the not-covered mutants but this was not re-measured |
+| `make mutation` (workers 2, test-cpu 2, timeout coeff 20, whole ./internal/domain) | 417 killed, 0 lived, 33 not covered, 0 timed out; efficacy 100.00%. Schedule package: 64 killed, 0 lived, 6 not covered (timeline.go:16 constant arithmetic, timeline.go:84-86 suppressed-window branch) |
 | Dependencies | only gopkg.in/yaml.v3 (allowlisted) |
+| Purity | no time.Now, rand, env or float in schedule, filecalendar, halts |
 
-## Failing tests (unchanged since the first verification)
+## Requirement review
 
-1. `TestD11_WindowsAreAdjacentWithoutOverlapOrGap` (transitions_test.go:87) demands more than 1000 transitions in 2026 and gets 861. The arithmetic is consistent with D-07/D-08/D-L1a (3 per trading day, 2 per resumption day). The test bound is wrong.
-2. `TestD51_HaltsBetweenSemantics/starts_after_to` (replayhalts_test.go:202). The RFC3339 row drops the nanosecond, so it is identical to the "starts exactly at to" row. Test defect.
-3. `TestFR_MKT_05_ScheduleCatchUpSeesHaltBetweenTicks` (replayhalts_test.go:283). Under D-51 (resumption at or before `from` excluded), a halt that resumed at 15:10 is invisible to the window (15:20, 15:40], so the Reopening to Open transition at 15:25 is never emitted. This is a design gap: D-51 needs widening, or the M6 scheduler must persist last phase/validUntil (D-52). Owner decision needed. FR-MKT-05 exactly-once emission is not shown end to end until then.
+- FR-MKT-01, D-07, D-08: Open in session, Reopening for the auction duration clipped at close, 20:00 NY resumption, Closed otherwise. OK.
+- FR-MKT-02, D-05, D-10: strict versioned YAML (unknown keys, duplicates, weekend, out-of-year, bad time, trailing document rejected); 2025-2027 holidays and 13:00 early closes match the published NYSE schedules (observed-day holidays included). ErrNotFound outside loaded years. OK.
+- FR-MKT-03, D-09: halts override schedule, union, clipped at close. OK.
+- FR-MKT-04: reopening events at open, in-session halt resumption, weekend resumption; none off-session. OK.
+- FR-MKT-05, D-11, D-90: pure `Transitions` over (from, to], adjacency tested (exactly 861 transitions in 2026, arithmetic checked: 250*3 + 54*2 + 3), deterministic event IDs, halt look-back documented and covered by `halt_lookback_test.go`; the catch-up test now follows D-90 and passes. OK.
+- FR-MKT-06, D-06, D-51: injected `*time.Location`, no clock; replayhalts `HaltsBetween` semantics (start <= to, resumption > from) as D-51. OK.
+- D-67(c): transition Trigger set only for Reopening; ordering is the scheduler's (M6). OK.
+- D-13 rounding: not applicable (no value arithmetic). Sentinels ErrInvalidValue and ErrNotFound wrapped correctly.
+- D-L1g replaces the invented 24h interval with the 8 day lookahead horizon: no invented value remains.
 
-The implementer recorded all three as BLOCKED D-L1d and made no production change. That is acceptable for 1 and 2 only if a test author issues a corrected red commit. None exists.
+## Issues (actionable)
 
-## Requirement review (code and tests read, previous round, code unchanged except a 4-line trailing-document check)
+1. Process: the red-fix is uncommitted. Commit it (tests as a test-author `red-fix:` commit, production change in timeline.go and the market.go comment and decisions.md separately) and re-run test_integrity against the new red-fix commit. Mixed test and production edits in one change by the same author should be split.
+2. Minor, test comment: `transitions_test.go` comment says "251*3 + 54*2 + 3 = 864" while the asserted value is 861 (should read 250*3).
+3. Owner: D-L1a, D-L1b, D-L1c, D-L1g and D-90 remain PROVISIONAL and need ratification.
 
-- FR-MKT-01, D-07, D-08: Open in session; Reopening for the auction duration clipped at the close; 20:00 resumption per D-L1a; Closed overnight. OK.
-- FR-MKT-02, D-05, D-10: YAML versioned and strict (KnownFields, duplicate, weekend, out-of-year, bad time, now trailing document), 2025-2027 with early closes; dates match the published NYSE schedule. `Session` returns ErrNotFound outside loaded years. OK.
-- FR-MKT-03, D-09: halts unioned, override the schedule, clipped at close. OK.
-- FR-MKT-04: events at 09:30, in-session halt resumption and weekend resumption; none off-session. OK.
-- FR-MKT-05, D-11: pure `Transitions` over (from, to], adjacency tested; deterministic event IDs. Catch-up gap in failing test 3.
-- FR-MKT-06, D-06: injected `*time.Location`, no clock, rand, env or float. OK.
-- D-13 rounding: not applicable (no value arithmetic). Error sentinels ErrInvalidValue and ErrNotFound used correctly.
+## Test defects
 
-## Open issues (actionable)
-
-1. Test author: new red commit fixing bound 1000 to at most 800 and the `starts_after_to` row (start at least 1s after `to`).
-2. Owner: decide D-51 widening vs scheduler persistence (failing test 3), and rewrite or retire that test accordingly.
-3. Test integrity: the two post-red test files need to be moved into a red commit by the test author, or the gate exception recorded.
-4. Owner: ratify PROVISIONAL D-L1a, D-L1b, D-L1c (the 24h re-evaluation interval is invented), D-L1e.
-5. After 1 to 3, re-run `make ci` and `make mutation` (efficacy at least 80%) on the unmodified tree.
+None remaining in the working tree (the round-3 defects are fixed by the uncommitted red-fix). Only the stale arithmetic comment in issue 2.
 
 ## Verdict
 
-pass = false.
+pass = true for the working tree, provided issue 1 is done.
