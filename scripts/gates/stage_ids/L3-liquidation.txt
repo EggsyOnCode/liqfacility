@@ -1,0 +1,22 @@
+# IDs owned by lane L3-liquidation (Milestone M3, domain parts; application orchestration is M6).
+# FR-LIQ-15 (evm watcher) belongs to M8 and is not listed.
+FR-LIQ-01
+FR-LIQ-02
+FR-LIQ-03
+FR-LIQ-04
+FR-LIQ-05
+FR-LIQ-06
+FR-LIQ-07
+FR-LIQ-08
+FR-LIQ-09
+FR-LIQ-10
+FR-LIQ-11
+FR-LIQ-12
+FR-LIQ-13
+FR-LIQ-14
+I5
+I6
+I9
+NFR-02
+NFR-06
+NFR-09
