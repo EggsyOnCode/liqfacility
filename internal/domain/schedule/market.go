@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/events"
@@ -34,7 +35,16 @@ type Market struct{ cfg Config }
 // NewMarket validates cfg. A nil Location, a non-positive AuctionDuration or a
 // nil Sessions wraps shared.ErrInvalidValue.
 func NewMarket(cfg Config) (*Market, error) {
-	panic("unimplemented")
+	if cfg.Location == nil {
+		return nil, fmt.Errorf("%w: schedule needs a location", shared.ErrInvalidValue)
+	}
+	if cfg.AuctionDuration <= 0 {
+		return nil, fmt.Errorf("%w: auction duration must be positive", shared.ErrInvalidValue)
+	}
+	if cfg.Sessions == nil {
+		return nil, fmt.Errorf("%w: schedule needs calendar sessions", shared.ErrInvalidValue)
+	}
+	return &Market{cfg: cfg}, nil
 }
 
 // PhaseState is the phase at an instant.
@@ -55,7 +65,18 @@ type PhaseState struct {
 // any asset; only those of asset count. Invalid asset or zero at wraps
 // shared.ErrInvalidValue. The input slice is never modified.
 func (m *Market) PhaseAt(asset shared.AssetID, at time.Time, halts []Halt) (PhaseState, error) {
-	panic("unimplemented")
+	if !asset.IsValid() || at.IsZero() {
+		return PhaseState{}, fmt.Errorf("%w: phase query needs an asset and an instant", shared.ErrInvalidValue)
+	}
+	cur, _, err := m.changes(asset, at, at, halts)
+	if err != nil {
+		return PhaseState{}, err
+	}
+	until, err := m.nextChange(asset, at, halts)
+	if err != nil {
+		return PhaseState{}, err
+	}
+	return PhaseState{Phase: cur.phase, Trigger: cur.trigger, ValidUntil: until}, nil
 }
 
 // Transition is one phase change (FR-MKT-05, D-11).
@@ -77,18 +98,55 @@ type Transition struct {
 // transition's From equals PhaseAt(from). from > to wraps shared.ErrInvalidValue;
 // from == to yields no transitions.
 func (m *Market) Transitions(asset shared.AssetID, from, to time.Time, halts []Halt) ([]Transition, error) {
-	panic("unimplemented")
+	if !asset.IsValid() || from.IsZero() || to.IsZero() || from.After(to) {
+		return nil, fmt.Errorf("%w: transitions need an asset and a window with from <= to", shared.ErrInvalidValue)
+	}
+	if from.Equal(to) {
+		return nil, nil
+	}
+	_, ts, err := m.changes(asset, from, to, halts)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ts {
+		if ts[i].ValidUntil, err = m.nextChange(asset, ts[i].At, halts); err != nil {
+			return nil, err
+		}
+	}
+	return ts, nil
 }
 
 // Event builds the MarketPhaseChanged event of the transition. The event ID is
 // deterministic (the same transition gives the same ID, different transitions
 // of an asset differ), AggregateID is asset.String(), OccurredAt is At.
 func (t Transition) Event(asset shared.AssetID) (events.MarketPhaseChanged, error) {
-	panic("unimplemented")
+	if !asset.IsValid() || !t.From.IsValid() || !t.To.IsValid() || !t.Trigger.IsValid() {
+		return events.MarketPhaseChanged{}, fmt.Errorf("%w: phase event needs an asset and valid phases", shared.ErrInvalidValue)
+	}
+	id := "market-phase:" + asset.String() + ":" + t.At.UTC().Format(time.RFC3339Nano)
+	meta, err := events.NewMeta(id, asset.String(), t.At)
+	if err != nil {
+		return events.MarketPhaseChanged{}, err
+	}
+	return events.MarketPhaseChanged{
+		Meta: meta, Asset: asset, From: t.From, To: t.To, Trigger: t.Trigger, ValidUntil: t.ValidUntil.UTC(),
+	}, nil
 }
 
 // Advance is Transitions followed by Event for each transition: the events the
 // schedule raises for the window (from, to], in order (FR-MKT-05).
 func (m *Market) Advance(asset shared.AssetID, from, to time.Time, halts []Halt) ([]events.Event, error) {
-	panic("unimplemented")
+	ts, err := m.Transitions(asset, from, to, halts)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]events.Event, 0, len(ts))
+	for _, t := range ts {
+		e, err := t.Event(asset)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
