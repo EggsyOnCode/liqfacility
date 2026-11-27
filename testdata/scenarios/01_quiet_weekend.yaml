@@ -1,0 +1,29 @@
+# Golden scenario (srs 9.4). Declarative input (FR-BT-02): the driver in internal/scenario turns it
+# into HTTP calls with API keys and Idempotency-Keys against the in-memory system, ticking the
+# scheduler every `tick`. At every instant t of the run, in this order: the clock is set to t, the
+# reference feed is refreshed from `prices` (unless t is inside a `stale` interval), the actions with
+# at == t run in file order, then Scheduler.Tick(t) runs. All instants are UTC; February 2026 is
+# standard time (EST = UTC-5): Fri 21:00Z regular close, Mon 01:00Z Sunday 20:00 NY, Mon 14:30Z regular open.
+name: quiet_weekend
+description: No liquidations; all commitments expire; fees accrue.
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+  - {id: prov-b, display_name: "Provider B", settlement_address: "0x00000000000000000000000000000000000000b2", deposit: "100000", api_key: key-prov-b}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "100"}
+positions: []
+actions:
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 300, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-b, provider: prov-b, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
