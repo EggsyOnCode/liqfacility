@@ -97,6 +97,12 @@ type Transition struct {
 // Adjacent windows therefore neither overlap nor leave a gap. The first
 // transition's From equals PhaseAt(from). from > to wraps shared.ErrInvalidValue;
 // from == to yields no transitions.
+//
+// Halt look-back (PROVISIONAL D-90): callers pass every halt returned by
+// HaltFeed.HaltsBetween(from - reopening_auction_duration, to). A halt that
+// resumed at or before from still shapes the window, because its Reopening
+// window runs to resumption + auction duration: such halts determine the phase
+// at from and the Reopening->Open transition inside (from, to].
 func (m *Market) Transitions(asset shared.AssetID, from, to time.Time, halts []Halt) ([]Transition, error) {
 	if !asset.IsValid() || from.IsZero() || to.IsZero() || from.After(to) {
 		return nil, fmt.Errorf("%w: transitions need an asset and a window with from <= to", shared.ErrInvalidValue)
