@@ -2,6 +2,11 @@ package http
 
 import (
 	nethttp "net/http"
+	"strconv"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 )
@@ -19,27 +24,80 @@ import (
 //	liq_http_request_duration_seconds     histogram, labels method, route, status;
 //	                                      route is the pattern ("/v1/liquidations/{id}"),
 //	                                      never the raw path.
-type Metrics struct{}
+type Metrics struct {
+	reg         *prometheus.Registry
+	queueDepth  *prometheus.GaugeVec
+	available   *prometheus.GaugeVec
+	fills       *prometheus.CounterVec
+	auctionVol  *prometheus.CounterVec
+	expiries    *prometheus.CounterVec
+	httpLatency *prometheus.HistogramVec
+}
 
 // NewMetrics builds an empty registry.
-func NewMetrics() *Metrics { panic("unimplemented") }
+func NewMetrics() *Metrics {
+	asset := []string{"asset"}
+	m := &Metrics{
+		reg: prometheus.NewRegistry(),
+		queueDepth: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "liq_queue_depth", Help: "Liquidation requests queued per asset."}, asset),
+		available: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "liq_available_capacity", Help: "Available committed capacity per asset."}, asset),
+		fills: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "liq_fills_total", Help: "Fills per asset."}, asset),
+		auctionVol: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "liq_auction_volume", Help: "Cleared auction volume per asset."}, asset),
+		expiries: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "liq_reservation_expiries_total", Help: "Reservation expiries per asset."}, asset),
+		httpLatency: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: "liq_http_request_duration_seconds", Help: "HTTP request latency.",
+			Buckets: prometheus.DefBuckets}, []string{"method", "route", "status"}),
+	}
+	m.reg.MustRegister(m.queueDepth, m.available, m.fills, m.auctionVol, m.expiries, m.httpLatency)
+	// A vector without a child is absent from the exposition; create the health
+	// check's series so the histogram is advertised from the first scrape.
+	m.httpLatency.WithLabelValues(nethttp.MethodGet, "/healthz", "200")
+	return m
+}
 
 // Handler serves the Prometheus text exposition format.
-func (m *Metrics) Handler() nethttp.Handler { panic("unimplemented") }
+func (m *Metrics) Handler() nethttp.Handler {
+	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{})
+}
 
 // SetQueueDepth sets the queue depth of the asset.
-func (m *Metrics) SetQueueDepth(asset shared.AssetID, depth int) { panic("unimplemented") }
+func (m *Metrics) SetQueueDepth(asset shared.AssetID, depth int) {
+	m.queueDepth.WithLabelValues(asset.String()).Set(float64(depth))
+}
 
 // SetAvailableCapacity sets the available capacity of the asset.
 func (m *Metrics) SetAvailableCapacity(asset shared.AssetID, q shared.Quantity) {
-	panic("unimplemented")
+	m.available.WithLabelValues(asset.String()).Set(quantityFloat(q))
 }
 
 // AddFills adds n fills.
-func (m *Metrics) AddFills(asset shared.AssetID, n int) { panic("unimplemented") }
+func (m *Metrics) AddFills(asset shared.AssetID, n int) {
+	if n > 0 {
+		m.fills.WithLabelValues(asset.String()).Add(float64(n))
+	}
+}
 
 // AddAuctionVolume adds cleared auction volume.
-func (m *Metrics) AddAuctionVolume(asset shared.AssetID, q shared.Quantity) { panic("unimplemented") }
+func (m *Metrics) AddAuctionVolume(asset shared.AssetID, q shared.Quantity) {
+	m.auctionVol.WithLabelValues(asset.String()).Add(quantityFloat(q))
+}
 
 // AddReservationExpiries adds n reservation expiries.
-func (m *Metrics) AddReservationExpiries(asset shared.AssetID, n int) { panic("unimplemented") }
+func (m *Metrics) AddReservationExpiries(asset shared.AssetID, n int) {
+	if n > 0 {
+		m.expiries.WithLabelValues(asset.String()).Add(float64(n))
+	}
+}
+
+// observeHTTP records one request; a nil Metrics records nothing.
+func (m *Metrics) observeHTTP(method, route string, status int, d time.Duration) {
+	if m == nil {
+		return
+	}
+	m.httpLatency.WithLabelValues(safeMethod(method), route, strconv.Itoa(status)).Observe(d.Seconds())
+}
