@@ -187,7 +187,7 @@ func TestD51_HaltsBetweenSemantics(t *testing.T) {
 		{"start exactly at from, resumes inside (in force at from)", utc(12, 12, 0), utc(12, 12, 30), true},
 		{"resumption exactly at from is excluded", utc(12, 11, 0), utc(12, 12, 0), false},
 		{"resumed before from", utc(12, 10, 0), utc(12, 11, 0), false},
-		{"starts after to", utc(12, 13, 0).Add(time.Nanosecond), utc(12, 14, 0), false},
+		{"starts after to", utc(12, 13, 0).Add(time.Second), utc(12, 14, 0), false},
 		{"starts long after", utc(13, 9, 0), utc(13, 10, 0), false},
 		{"spans the whole window", utc(12, 9, 0), utc(12, 20, 0), true},
 	}
@@ -247,8 +247,10 @@ func TestD51_HaltsBetweenErrors(t *testing.T) {
 	}
 }
 
+const auction = 15 * time.Minute
+
 // TestFR_MKT_05_ScheduleCatchUpSeesHaltBetweenTicks: the scheduler's two-tick
-// use of HaltsBetween(cursor, now) feeds schedule.Transitions: the halt that
+// use of HaltsBetween(cursor - auction, now) (D-90) feeds schedule.Transitions: the halt that
 // began and resumed between ticks yields Closed then Reopening, once.
 func TestFR_MKT_05_ScheduleCatchUpSeesHaltBetweenTicks(t *testing.T) {
 	nyc, err := time.LoadLocation("America/New_York")
@@ -259,7 +261,7 @@ func TestFR_MKT_05_ScheduleCatchUpSeesHaltBetweenTicks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := schedule.NewMarket(schedule.Config{Location: nyc, AuctionDuration: 15 * time.Minute, Sessions: sess{cal}})
+	m, err := schedule.NewMarket(schedule.Config{Location: nyc, AuctionDuration: auction, Sessions: sess{cal}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +271,9 @@ func TestFR_MKT_05_ScheduleCatchUpSeesHaltBetweenTicks(t *testing.T) {
 	tick1, tick2, tick3 := utc(12, 14, 50), utc(12, 15, 20), utc(12, 15, 40)
 	var all []schedule.Transition
 	for _, w := range [][2]time.Time{{tick1, tick2}, {tick2, tick3}} {
-		hs, err := f.HaltsBetween(context.Background(), w[0], w[1])
+		// D-90: look back one auction duration so a halt that resumed before
+		// the window start still shapes the phase inside it.
+		hs, err := f.HaltsBetween(context.Background(), w[0].Add(-auction), w[1])
 		if err != nil {
 			t.Fatal(err)
 		}

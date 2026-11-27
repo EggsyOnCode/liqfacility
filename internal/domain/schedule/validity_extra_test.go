@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// Verifier gap: the 24h re-evaluation interval (PROVISIONAL D-L1c) when no
+// Verifier gap: the lookahead-horizon fallback (PROVISIONAL D-L1g, replaces the invented 24h) when no
 // change is in sight.
-func TestD_L1c_OpenEndedHaltValidUntilIsReevaluationInterval(t *testing.T) {
+func TestD_L1c_OpenEndedHaltValidUntilIsLookaheadHorizon(t *testing.T) {
 	m := newMarket(t, auction)
 	a := mustAsset(t, "AAA")
 	h := []Halt{{Asset: a, Start: ny(2026, time.March, 10, 10, 0).UTC()}}
@@ -17,12 +17,12 @@ func TestD_L1c_OpenEndedHaltValidUntilIsReevaluationInterval(t *testing.T) {
 	if st.Phase != pClosed {
 		t.Fatalf("phase = %v, want closed", st.Phase)
 	}
-	if want := at.UTC().Add(24 * time.Hour); !st.ValidUntil.Equal(want) {
+	if want := at.UTC().Add(lookahead); !st.ValidUntil.Equal(want) {
 		t.Fatalf("ValidUntil = %v, want %v", st.ValidUntil, want)
 	}
 }
 
-func TestD_L1c_EndOfCalendarDataValidUntilIsReevaluationInterval(t *testing.T) {
+func TestD_L1c_EndOfCalendarDataValidUntilIsLookaheadHorizon(t *testing.T) {
 	m := newMarket(t, auction)
 	a := mustAsset(t, "AAA")
 	at := ny(2027, time.December, 31, 17, 0)
@@ -30,7 +30,7 @@ func TestD_L1c_EndOfCalendarDataValidUntilIsReevaluationInterval(t *testing.T) {
 	if st.Phase != pClosed {
 		t.Fatalf("phase = %v, want closed", st.Phase)
 	}
-	if want := at.UTC().Add(24 * time.Hour); !st.ValidUntil.Equal(want) {
+	if want := at.UTC().Add(lookahead); !st.ValidUntil.Equal(want) {
 		t.Fatalf("ValidUntil = %v, want %v", st.ValidUntil, want)
 	}
 }

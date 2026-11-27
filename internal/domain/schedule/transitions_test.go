@@ -83,8 +83,15 @@ func TestD11_WindowsAreAdjacentWithoutOverlapOrGap(t *testing.T) {
 		halt(a, ny(2026, 6, 1, 9, 0), ny(2026, 6, 1, 9, 40)),
 	}
 	whole := mustTransitions(t, m, a, ny(2026, 1, 1, 0, 0), ny(2026, 12, 31, 0, 0), halts)
-	if len(whole) < 1000 {
-		t.Fatalf("a year should have well over 1000 transitions, got %d", len(whole))
+	// The window (Jan 1, Dec 31 00:00] holds 250 trading days (Dec 31 opens
+	// after the window) with 3 transitions each (Closed->Reopening at
+	// the open, Reopening->Open, Open->Closed), 54 weekend resumptions with
+	// 2 each (D-07, D-08, D-L1a), and the 10:00-10:20 halt on 2026-03-09
+	// adds Open->Closed, Closed->Reopening, Reopening->Open = 3. The other
+	// two halts add none (the 11:00 halt swallows the close, the 09:00 halt
+	// swallows the open): 250*3 + 54*2 + 3 = 861.
+	if len(whole) != 861 {
+		t.Fatalf("2026 should have exactly 861 transitions, got %d", len(whole))
 	}
 	// Split at every boundary day and at every transition instant of a sample.
 	var cuts []time.Time
