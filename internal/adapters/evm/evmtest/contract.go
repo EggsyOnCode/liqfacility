@@ -154,21 +154,47 @@ func (k *Contract) CallAt(t testing.TB, block *big.Int, method string, args ...a
 	return out
 }
 
-// Big returns the first output of a view method as a *big.Int.
+// Big returns the first output of a view method as a *big.Int (uintN outputs of any width are widened).
 func (k *Contract) Big(t testing.TB, method string, args ...any) *big.Int {
 	t.Helper()
-	out := k.Call(t, method, args...)
-	v, ok := out[0].(*big.Int)
-	if !ok {
-		t.Fatalf("%s returned %T, want *big.Int", method, out[0])
+	return toBig(t, k.Call(t, method, args...)[0])
+}
+
+// toBig widens an ABI-decoded unsigned or signed integer to a *big.Int.
+func toBig(t testing.TB, v any) *big.Int {
+	t.Helper()
+	switch x := v.(type) {
+	case *big.Int:
+		return x
+	case uint8:
+		return new(big.Int).SetUint64(uint64(x))
+	case uint16:
+		return new(big.Int).SetUint64(uint64(x))
+	case uint32:
+		return new(big.Int).SetUint64(uint64(x))
+	case uint64:
+		return new(big.Int).SetUint64(x)
+	case int8:
+		return big.NewInt(int64(x))
+	case int16:
+		return big.NewInt(int64(x))
+	case int32:
+		return big.NewInt(int64(x))
+	case int64:
+		return big.NewInt(x)
 	}
-	return v
+	t.Fatalf("unsupported integer type %T", v)
+	return nil
 }
 
 // Bool returns the first output of a view method as a bool.
 func (k *Contract) Bool(t testing.TB, method string, args ...any) bool {
 	t.Helper()
-	return k.Call(t, method, args...)[0].(bool)
+	b, ok := k.Call(t, method, args...)[0].(bool)
+	if !ok {
+		t.Fatalf("%s did not return a bool", method)
+	}
+	return b
 }
 
 // Send sends a transaction signed with key, waits for the receipt and fails the test if it reverted.

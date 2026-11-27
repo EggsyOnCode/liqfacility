@@ -170,7 +170,7 @@ func (f *Facility) PositionRaw(t testing.TB, venue shared.VenueID, asset shared.
 	t.Helper()
 	out := f.Market(t, venue, asset).RefVenue.Call(t, "position", BorrowerAddress(pos))
 	v := reflect.ValueOf(out[0])
-	return v.FieldByName("Collateral").Interface().(*big.Int), v.FieldByName("BorrowShares").Interface().(*big.Int)
+	return toBig(t, v.FieldByName("Collateral").Interface()), toBig(t, v.FieldByName("BorrowShares").Interface())
 }
 
 // EscrowOf returns the escrow balances (total, locked, free) of an address in USDC base units.
@@ -188,7 +188,11 @@ func (f *Facility) USDCOf(t testing.TB, a common.Address) *big.Int {
 // StockOf is an address's balance of the asset's token in base units.
 func (f *Facility) StockOf(t testing.TB, asset shared.AssetID, a common.Address) *big.Int {
 	t.Helper()
-	return f.Tokens[asset].Big(t, "balanceOf", a)
+	tok, ok := f.Tokens[asset]
+	if !ok { // an asset with no market on chain has no token and nobody holds any of it
+		return new(big.Int)
+	}
+	return tok.Big(t, "balanceOf", a)
 }
 
 // PositionState reads a position as the port sees it: collateral, and debt as the venue's share maths gives it (assets
@@ -199,7 +203,7 @@ func (f *Facility) PositionState(t testing.TB, venue shared.VenueID, asset share
 	m := f.Market(t, venue, asset)
 	coll, shares := f.PositionRaw(t, venue, asset, pos)
 	tb := m.RefVenue.Call(t, "totalBorrow")
-	assets, tShares := tb[0].(*big.Int), tb[1].(*big.Int)
+	assets, tShares := toBig(t, tb[0]), toBig(t, tb[1])
 	num := new(big.Int).Mul(shares, new(big.Int).Add(assets, big.NewInt(1)))
 	den := new(big.Int).Add(tShares, big.NewInt(1_000_000))
 	d := new(big.Int).Add(num, new(big.Int).Sub(den, big.NewInt(1)))
@@ -227,7 +231,7 @@ func (f *Facility) VenueReceived(t testing.TB, venue shared.VenueID) *big.Int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		total.Add(total, out[2].(*big.Int)) // positionId, collateralQty, usdcPaid, ...
+		total.Add(total, toBig(t, out[2])) // positionId, collateralQty, usdcPaid, ...
 	}
 	return total
 }
@@ -247,8 +251,8 @@ func (f *Facility) FillSettledEvents(t testing.TB) []FillEvent {
 		}
 		out = append(out, FillEvent{
 			FillID: l.Topics[1], Venue: common.BytesToAddress(l.Topics[2].Bytes()), Provider: common.BytesToAddress(l.Topics[3].Bytes()),
-			CollateralQty: v[1].(*big.Int), USDCPaid: v[2].(*big.Int), DebtRepaid: v[3].(*big.Int),
-			ExcessToBorrower: v[4].(*big.Int), BadDebt: v[5].(*big.Int), TxHash: l.TxHash,
+			CollateralQty: toBig(t, v[1]), USDCPaid: toBig(t, v[2]), DebtRepaid: toBig(t, v[3]),
+			ExcessToBorrower: toBig(t, v[4]), BadDebt: toBig(t, v[5]), TxHash: l.TxHash,
 		})
 	}
 	return out

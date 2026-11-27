@@ -152,12 +152,16 @@ func freePort() (int, error) {
 		return 0, err
 	}
 	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0, fmt.Errorf("unexpected listener address %T", l.Addr())
+	}
+	return addr.Port, nil
 }
 
 func waitReady(url string, cmd *exec.Cmd) (*Chain, error) {
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
+	const poll = 50 * time.Millisecond
+	for waited := time.Duration(0); waited < 15*time.Second; waited += poll {
 		cl, err := rpc.DialHTTP(url)
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -170,7 +174,7 @@ func waitReady(url string, cmd *exec.Cmd) (*Chain, error) {
 			}
 			cl.Close()
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(poll)
 	}
 	return nil, fmt.Errorf("no RPC answer from %s within 15s", url)
 }
