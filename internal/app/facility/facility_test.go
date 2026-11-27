@@ -294,7 +294,7 @@ func TestNFR_05_ResultsSurviveARestart(t *testing.T) {
 // ---- end to end ----
 
 // weekend runs a full stress weekend through the services and returns the rig.
-func weekend(t *testing.T) *apptest.Rig {
+func weekend(t *testing.T) (*apptest.Rig, []shared.ProviderID) {
 	t.Helper()
 	r := apptest.NewRig(t)
 	p1 := r.Provider(apptest.Prov1, "100000")
@@ -325,11 +325,11 @@ func weekend(t *testing.T) *apptest.Rig {
 	r.TickAt(apptest.MonOpen)
 	r.TickAt(apptest.MonOpenEnd) // no more bids: the remainder returns to the venue
 	r.TickAt(apptest.MonOpenEnd.Add(time.Hour))
-	return r
+	return r, []shared.ProviderID{p1, p2, liq}
 }
 
 func TestFR_LIQ_11_FullWeekendRunsFromReservationsToAuctionToReturn(t *testing.T) {
-	r := weekend(t)
+	r, provs := weekend(t)
 	if r.Count(events.NameLiquidationReturnedToVenue) < 1 || r.Count(events.NameAuctionCleared) != 2 || r.Count(events.NameCommitmentExpired)+r.Count(events.NameCommitmentExhausted) < 2 {
 		t.Fatalf("event counts: returned %d cleared %d ended commitments %d (%v)", r.Count(events.NameLiquidationReturnedToVenue), r.Count(events.NameAuctionCleared), r.Count(events.NameCommitmentExpired)+r.Count(events.NameCommitmentExhausted), r.Names())
 	}
@@ -338,13 +338,15 @@ func TestFR_LIQ_11_FullWeekendRunsFromReservationsToAuctionToReturn(t *testing.T
 	if len(rep.Breaks) != 0 {
 		t.Fatalf("reconciliation breaks after the weekend: %+v", rep.Breaks)
 	}
-	for _, p := range []shared.ProviderID{apptest.Prov1, apptest.Prov2, apptest.Liq1} {
+	for _, p := range provs {
 		apptest.WantMoney(t, string(p)+" locked after the weekend", r.Balance(p).Locked, "0")
 	}
 }
 
 func TestNFR_02_TheSameWeekendProducesTheSameStateAndEvents(t *testing.T) {
-	a, b := weekend(t).Fingerprint(), weekend(t).Fingerprint()
+	ra, _ := weekend(t)
+	rb, _ := weekend(t)
+	a, b := ra.Fingerprint(), rb.Fingerprint()
 	if a != b {
 		t.Fatalf("two runs of the same scenario differ:\n%s\n---\n%s", a, b)
 	}

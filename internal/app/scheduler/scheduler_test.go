@@ -499,8 +499,8 @@ func TestD61_TickAtTheCursorInstantStillRunsDueSettlements(t *testing.T) {
 func TestNFR_02_TickIsDeterministicForTheSameInputs(t *testing.T) {
 	run := func() string {
 		r := apptest.NewRig(t)
-		r.Provider(apptest.Prov1, "100000")
-		r.Commit(apptest.Prov1, "10", 300)
+		p := r.Provider(apptest.Prov1, "100000")
+		r.Commit(p, "10", 300)
 		r.GoClosed()
 		r.TickAt(apptest.SunReopenEnd.Add(time.Hour))
 		return r.Fingerprint()
