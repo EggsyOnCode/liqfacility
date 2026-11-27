@@ -378,6 +378,7 @@ func TestFR_VEN_04_TheEscrowRejectsAFillIDItAlreadySettled(t *testing.T) {
 	}
 }
 
+// Fills total 3934.875 USDC, within the 5000 USDC locked by ready().
 func TestI7_FillsConserveUSDCAndTokensAcrossAllHoldersOnChain(t *testing.T) {
 	defer unimpl(t)
 	r, a, prov := ready(t)
@@ -399,7 +400,7 @@ func TestI7_FillsConserveUSDCAndTokensAcrossAllHoldersOnChain(t *testing.T) {
 		return s
 	}
 	usdc0, stock0 := sumUSDC(), sumStock()
-	for i, c := range []struct{ q, p, proceeds string }{{"10", "97", "970"}, {"50.5", "98", "4949"}, {"0.25", "99.5", "24.875"}} {
+	for i, c := range []struct{ q, p, proceeds string }{{"10", "97", "970"}, {"30", "98", "2940"}, {"0.25", "99.5", "24.875"}} {
 		_, err := r.settle.Execute(ctx, instr(t, a, fmt.Sprintf("f-%d", i), c.q, c.p, c.proceeds))
 		noErr(t, err)
 		if sumUSDC().Cmp(usdc0) != 0 || sumStock().Cmp(stock0) != 0 {
@@ -591,7 +592,7 @@ func TestNFR_02_TheEvmSettlementIsDeterministicForTheSameOperations(t *testing.T
 	run := func(t *testing.T) outcome {
 		r, a, prov := ready(t)
 		var o outcome
-		for i, c := range []struct{ q, p, proceeds string }{{"10", "97", "970"}, {"50.5", "98", "4949"}} {
+		for i, c := range []struct{ q, p, proceeds string }{{"10", "97", "970"}, {"30", "98", "2940"}} {
 			rc, err := r.settle.Execute(ctx, instr(t, a, fmt.Sprintf("f-%d", i), c.q, c.p, c.proceeds))
 			noErr(t, err)
 			o.receipts = append(o.receipts, fmt.Sprintf("%s|%s|%s|%v|%v", rc.FillID, rc.Amount, rc.BadDebt, rc.AlreadySettled, rc.SettledAt))
