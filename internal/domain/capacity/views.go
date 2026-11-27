@@ -27,8 +27,8 @@ func reservationView(r *reservation) ReservationView {
 
 // Commitment returns the live commitment with the ID.
 func (b *Book) Commitment(id shared.CommitmentID) (CommitmentView, bool) {
-	c, ok := b.byID[id]
-	if !ok {
+	c, err := b.lookup(id)
+	if err != nil {
 		return CommitmentView{}, false
 	}
 	return b.commitmentView(c), true

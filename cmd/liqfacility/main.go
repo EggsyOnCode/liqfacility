@@ -1,22 +1,35 @@
 // Command liqfacility is the facility service: the HTTP API and the scheduler
 // for capacity windows, reservations and the reopening auction. This is the
-// composition root; wiring arrives with the application layer.
+// composition root: configuration, in-memory adapters, the application services
+// and the scheduler ticker on the system clock. The HTTP adapter is not
+// delivered yet (internal/adapters/http holds only its package comment), so the
+// process runs the scheduler only.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	_ "time/tzdata" // D-06: the zone database is always available
 
+	"github.com/EggsyOnCode/liqfacility/internal/adapters/clock/systemclock"
 	"github.com/EggsyOnCode/liqfacility/internal/config"
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
-func run(args []string, stdout, stderr *os.File) int {
+// run loads the configuration, wires the system and ticks the scheduler until
+// ctx is cancelled. It returns the process exit code.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("liqfacility", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	path := fs.String("config", "", "path to the YAML configuration file (defaults if empty)")
@@ -32,6 +45,16 @@ func run(args []string, stdout, stderr *os.File) int {
 		}
 		cfg = loaded
 	}
-	_, _ = fmt.Fprintf(stdout, "liqfacility: configuration valid (listen %s); service wiring not implemented yet\n", cfg.HTTP.Listen)
+	sys, err := compose(cfg, systemclock.New())
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
+	}
+	sys.errs = stderr
+	_, _ = fmt.Fprintf(stdout, "liqfacility: serving %d asset(s), scheduler ticking every %s\n", len(cfg.Assets), cfg.Scheduler.TickInterval)
+	if err := sys.runTicker(ctx, cfg.Scheduler.TickInterval); err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
+	}
 	return 0
 }
