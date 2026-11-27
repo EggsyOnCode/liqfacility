@@ -7,7 +7,9 @@ export GOROOT := $(GO_ROOT)
 export GOPATH := $(HOME)/go
 export GOTOOLCHAIN := local
 export GOFLAGS :=
-export PATH := $(CURDIR)/.tools/bin:$(GO_ROOT)/bin:$(HOME)/.foundry/bin:$(HOME)/.local/bin:$(PATH)
+# Lane worktrees share the main checkout's .tools (git common dir).
+COMMON_TOOLS := $(abspath $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../.tools/bin)
+export PATH := $(CURDIR)/.tools/bin:$(COMMON_TOOLS):$(GO_ROOT)/bin:$(HOME)/.foundry/bin:$(HOME)/.local/bin:$(PATH)
 
 # Use the locally installed solc 0.8.19 (pinned in contracts/foundry.toml) so
 # Foundry never downloads a compiler.
