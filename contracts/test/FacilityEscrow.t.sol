@@ -286,7 +286,7 @@ contract FacilityEscrowTest is Fixture {
 
     function test_FR_VEN_04_SettleFillHappyPath() public {
         _ready(400e6);
-        IFacilityEscrow.Fill memory f = _fill(FILL_1, LOCK_A, 5e18, 400e6, 500);
+        IFacilityEscrow.Fill memory f = _fill(FILL_1, LOCK_A, 5e18, 400e6, 2500);
         vm.expectEmit(true, true, true, true, address(escrow));
         emit FillSettled(FILL_1, address(venue), pid(borrower), provider, 5e18, 400e6, 400e6, 0, 0);
         (uint256 d, uint256 e, uint256 b) = _settle(f);
@@ -339,9 +339,9 @@ contract FacilityEscrowTest is Fixture {
         vm.expectRevert(
             abi.encodeWithSelector(IFacilityEscrow.InsufficientLockedBalance.selector, 400e6, 401e6)
         );
-        escrow.settleFill(_fill(FILL_1, LOCK_A, 5e18, 401e6, 500));
+        escrow.settleFill(_fill(FILL_1, LOCK_A, 5e18, 401e6, 2500));
         assertFalse(escrow.isFillSettled(FILL_1));
-        _settle(_fill(FILL_1, LOCK_A, 5e18, 400e6, 500));
+        _settle(_fill(FILL_1, LOCK_A, 5e18, 400e6, 2500));
         assertTrue(escrow.isFillSettled(FILL_1));
     }
 
@@ -486,7 +486,7 @@ contract FacilityEscrowTest is Fixture {
         phases.setPhase(address(stock), IPhaseOracle.Phase.Closed, uint64(T0 + 1000));
         venue.markQueued(pid(borrower), uint64(T0 + 1000));
         vm.stopPrank();
-        _settle(_fill(FILL_1, LOCK_A, 5e18, 400e6, 500));
+        _settle(_fill(FILL_1, LOCK_A, 5e18, 400e6, 2500));
         assertTrue(escrow.isFillSettled(FILL_1));
     }
 

@@ -272,9 +272,19 @@ contract RefVenueTest is Fixture {
 
     /// @dev After bad debt the share price is no longer the clean 1e6 ratio; rounding must then
     ///      favour the protocol on every path.
+    function _supplySpare(address who, uint256 amt) internal {
+        usdc.mint(who, amt);
+        vm.startPrank(who);
+        usdc.approve(address(venue), amt);
+        venue.supply(amt, who);
+        vm.stopPrank();
+    }
+
     function test_FR_VEN_01_RoundingFavoursProtocolAfterBadDebt() public {
         _standardBorrow();
         _badDebtFill(); // 400 USDC of bad debt; supply assets drop below shares/1e6
+        // spare shares: the Morpho round-up on withdraw may burn minted+1 shares
+        _supplySpare(other, 10e6);
         (uint256 sA, uint256 sS) = venue.totalSupply();
         assertLt(sA * VIRTUAL_SHARES, sS); // share price < 1
         uint256 amount = 333_333_333;
@@ -297,6 +307,7 @@ contract RefVenueTest is Fixture {
         amount = uint96(bound(amount, 1e6, 1e12));
         _standardBorrow();
         if (distort) _badDebtFill();
+        _supplySpare(other, 10e6); // spare shares so round-up on withdraw cannot underflow
         usdc.mint(other, amount);
         vm.startPrank(other);
         usdc.approve(address(venue), amount);

@@ -31,6 +31,14 @@ contract RefVenueSettleTest is Fixture {
         returns (uint256 d, uint256 e, uint256 b)
     {
         usdc.mint(address(venue), usdcPaid); // what FacilityEscrow transfers first
+        return _venueFillNoMint(qty, usdcPaid);
+    }
+
+    /// @dev For tests that arm vm.expectEmit: mint first, then call this.
+    function _venueFillNoMint(uint256 qty, uint256 usdcPaid)
+        internal
+        returns (uint256 d, uint256 e, uint256 b)
+    {
         vm.prank(address(escrow));
         (d, e, b) = venue.settleFill(pid(borrower), qty, usdcPaid, provider);
     }
@@ -49,9 +57,10 @@ contract RefVenueSettleTest is Fixture {
     function test_FR_VEN_04_PartialFillRepaysDebtAndPaysCollateralToProvider() public {
         uint256 debtBefore = _debt(borrower);
         assertEq(debtBefore, 800e6);
+        usdc.mint(address(venue), 400e6); // before expectEmit so the mint does not consume it
         vm.expectEmit(true, true, false, true, address(venue));
         emit FillSettled(pid(borrower), provider, 5e18, 400e6, 400e6, 0, 0);
-        (uint256 d, uint256 e, uint256 b) = _venueFill(5e18, 400e6);
+        (uint256 d, uint256 e, uint256 b) = _venueFillNoMint(5e18, 400e6);
         assertEq(d, 400e6);
         assertEq(e, 0);
         assertEq(b, 0);
@@ -77,9 +86,10 @@ contract RefVenueSettleTest is Fixture {
         public
     {
         uint256 borrowerUsdc = usdc.balanceOf(borrower);
+        usdc.mint(address(venue), 900e6); // before expectEmit so the mint does not consume it
         vm.expectEmit(true, true, false, true, address(venue));
         emit FillSettled(pid(borrower), provider, 8e18, 900e6, 800e6, 100e6, 0);
-        (uint256 d, uint256 e, uint256 b) = _venueFill(8e18, 900e6);
+        (uint256 d, uint256 e, uint256 b) = _venueFillNoMint(8e18, 900e6);
         assertEq(d, 800e6); // capped at the remaining debt
         assertEq(e, 100e6); // safety net: excess paid back in USDC
         assertEq(b, 0);
@@ -89,11 +99,12 @@ contract RefVenueSettleTest is Fixture {
 
     function test_FR_VEN_04_ShortfallIsBadDebtSocialisedToSuppliers_D28_D53() public {
         (uint256 sAssetsBefore,) = venue.totalSupply();
+        usdc.mint(address(venue), 400e6); // before expectEmit so the mint does not consume it
         vm.expectEmit(true, false, false, true, address(venue));
         emit BadDebtRecognized(pid(borrower), 400e6);
         vm.expectEmit(true, true, false, true, address(venue));
         emit FillSettled(pid(borrower), provider, 10e18, 400e6, 400e6, 0, 400e6);
-        (uint256 d, uint256 e, uint256 b) = _venueFill(10e18, 400e6); // all collateral, half debt
+        (uint256 d, uint256 e, uint256 b) = _venueFillNoMint(10e18, 400e6); // all collateral, half debt
         assertEq(d, 400e6);
         assertEq(e, 0);
         assertEq(b, 400e6);
