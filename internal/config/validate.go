@@ -97,6 +97,7 @@ func (v *validator) validate(c Config) {
 		v.bpRange("liquidation.discount_cap_bp_by_market["+m+"]", c.Liquidation.DiscountCapBPByMarket[m], 1, 10000)
 	}
 	v.bpRange("liquidation.underwater_ltv_bp", c.Liquidation.UnderwaterLTVBP, 1, 100000)
+	v.bpRange("liquidation.target_buffer_bp", c.Liquidation.TargetBufferBP, 0, 10000)
 
 	v.positive("auction.duration", c.Auction.Duration)
 	v.positive("auction.indicative_interval", c.Auction.IndicativeInterval)
@@ -193,6 +194,7 @@ func (v *validator) validate(c Config) {
 	}
 	v.bpRange("backtest.baseline_b_participation_bp", c.Backtest.BaselineBParticipationBP, 1, 10000)
 	v.nonEmpty("backtest.positions_file", c.Backtest.PositionsFile)
+	v.sweeps(c.Backtest)
 	l := c.Backtest.LTV
 	v.bpRange("backtest.ltv.start_bp", l.StartBP, 1, 10000)
 	v.bpRange("backtest.ltv.end_bp", l.EndBP, 0, 10000)
@@ -204,6 +206,29 @@ func (v *validator) validate(c Config) {
 	}
 	for i, s := range l.SensitivityStartBPs {
 		v.bpRange(fmt.Sprintf("backtest.ltv.sensitivity_start_bps[%d]", i), s, 1, 10000)
+	}
+}
+
+// sweeps validates the hedging-cost and LLTV sweeps (D-94, D-98).
+func (v *validator) sweeps(b Backtest) {
+	if len(b.HedgeCostSweepBP) == 0 {
+		v.failf("backtest.hedge_cost_sweep_bp must not be empty")
+	}
+	for i, h := range b.HedgeCostSweepBP {
+		v.bpRange(fmt.Sprintf("backtest.hedge_cost_sweep_bp[%d]", i), h, 0, 10000)
+	}
+	if len(b.LLTVSweepBP) == 0 {
+		v.failf("backtest.lltv_sweep_bp must not be empty")
+	}
+	lowest := 10000
+	for i, l := range b.LLTVSweepBP {
+		v.bpRange(fmt.Sprintf("backtest.lltv_sweep_bp[%d]", i), l, 1, 10000)
+		if l < lowest {
+			lowest = l
+		}
+	}
+	if b.LLTVSweepSpreadBP < 1 || b.LLTVSweepSpreadBP >= lowest {
+		v.failf("backtest.lltv_sweep_spread_bp must be in [1, %d) (below the lowest lltv), got %d", lowest, b.LLTVSweepSpreadBP)
 	}
 }
 

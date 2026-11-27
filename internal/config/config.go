@@ -306,6 +306,7 @@ func Default() Config {
 			EligibilitySlot:      60 * time.Second,
 			DefaultDiscountCapBP: 5000,
 			UnderwaterLTVBP:      10000,
+			TargetBufferBP:       500,
 		},
 		Auction: Auction{
 			Duration:           15 * time.Minute,
@@ -329,6 +330,9 @@ func Default() Config {
 			StressTopUpBP:            300,
 			BaselineBParticipationBP: 1000,
 			PositionsFile:            "testdata/weekends/positions.yaml",
+			HedgeCostSweepBP:         []int{0, 50, 150},
+			LLTVSweepBP:              []int{6000, 7000, 7500, 8000, 8500},
+			LLTVSweepSpreadBP:        1000,
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

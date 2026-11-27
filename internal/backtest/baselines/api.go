@@ -106,7 +106,7 @@ func invalid(format string, args ...any) error {
 
 // Validate rejects (shared.ErrInvalidValue) an invalid multiplier, a
 // ParticipationBP outside 1..10000, a StaticCapBP outside 1..10000, an invalid
-// or negative Gas, and a zero-value Config.
+// or negative Gas, a TargetBufferBP outside 0..9999, and a zero-value Config.
 func (c Config) Validate() error {
 	switch {
 	case !c.Multiplier.IsValid():
@@ -117,6 +117,8 @@ func (c Config) Validate() error {
 		return invalid("static cap %d outside 1..10000", c.StaticCapBP.Value())
 	case !c.Gas.IsValid() || c.Gas.Sign() < 0:
 		return invalid("gas must be a non-negative amount")
+	case c.TargetBufferBP.Value() > shared.BasisPointsDenominator-1:
+		return invalid("target buffer %d outside 0..9999", c.TargetBufferBP.Value())
 	}
 	return nil
 }
@@ -183,7 +185,7 @@ type Outcome struct {
 // DefaultHedgeSweep returns the hedging costs of the provider P&L sweep:
 // 0, 50 and 150 basis points of seized value (D-94, FR-BL-06).
 func DefaultHedgeSweep() []shared.BasisPoints {
-	panic("unimplemented")
+	return []shared.BasisPoints{mustBP(0), mustBP(50), mustBP(150)}
 }
 
 // unavailable is the Outcome of a strategy that cannot run on the input.
@@ -191,7 +193,8 @@ func unavailable(s Strategy, m impact.Multiplier, reason string) Outcome {
 	return Outcome{
 		Strategy: s, Multiplier: m, Unavailable: reason,
 		BadDebt: shared.ZeroMoney(), FillVolume: shared.ZeroQuantity(), FillNotional: shared.ZeroMoney(),
-		BorrowerLoss: shared.ZeroMoney(), ProviderPnL: shared.ZeroMoney(),
+		BorrowerLoss: shared.ZeroMoney(), ProviderPnL: shared.ZeroMoney(), FillVolumeUSD: shared.ZeroMoney(),
+		DebtRepaid: shared.ZeroMoney(), UnresolvedExposure: shared.ZeroMoney(),
 	}
 }
 
@@ -206,5 +209,79 @@ type HedgeRow struct {
 // between rows (it is charged floor(seized value * hedge / 10000)); D is run once
 // and its Outcome is recomputed per hedging cost.
 func HedgeSweep(ctx context.Context, in Input, cfg Config, hedges []shared.BasisPoints) ([]HedgeRow, error) {
-	panic("unimplemented")
+	_, rows, err := SweepHedges(ctx, in, cfg, nil, hedges)
+	return rows, err
+}
+
+// SweepHedges runs the multiplier sweep (like Sweep, at cfg's hedging cost; skipped
+// when ms is empty) and the hedging sweep (like HedgeSweep, at cfg.Multiplier; skipped
+// when hedges is empty) with one facility run between them. Both lists empty is
+// shared.ErrInvalidValue.
+func SweepHedges(ctx context.Context, in Input, cfg Config, ms []impact.Multiplier, hedges []shared.BasisPoints) ([]SweepRow, []HedgeRow, error) {
+	if len(ms) == 0 && len(hedges) == 0 {
+		return nil, nil, invalid("empty multiplier and hedging cost lists")
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, nil, err
+	}
+	var res *runner.Result
+	if in.Scenario != nil {
+		r, err := runFacilityResult(ctx, in)
+		if err != nil {
+			return nil, nil, err
+		}
+		res = r
+	}
+	rows, err := sweepRows(in, cfg, ms, res)
+	if err != nil {
+		return nil, nil, err
+	}
+	hrows, err := hedgeRows(in, cfg, hedges, res)
+	return rows, hrows, err
+}
+
+// facilityAt is D's Outcome from a facility result under cfg; nil without a result.
+func facilityAt(res *runner.Result, cfg Config) (*Outcome, error) {
+	if res == nil {
+		return nil, nil
+	}
+	o, err := FacilityOutcome(res, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+func sweepRows(in Input, cfg Config, ms []impact.Multiplier, res *runner.Result) ([]SweepRow, error) {
+	d, err := facilityAt(res, cfg)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]SweepRow, 0, len(ms))
+	for _, m := range ms {
+		outs, err := runAllWith(in, cfg.WithMultiplier(m), d)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, SweepRow{Multiplier: m, Outcomes: outs})
+	}
+	return rows, nil
+}
+
+func hedgeRows(in Input, cfg Config, hedges []shared.BasisPoints, res *runner.Result) ([]HedgeRow, error) {
+	rows := make([]HedgeRow, 0, len(hedges))
+	for _, h := range hedges {
+		c := cfg
+		c.HedgeCostBP = h
+		d, err := facilityAt(res, c)
+		if err != nil {
+			return nil, err
+		}
+		outs, err := runAllWith(in, c, d)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, HedgeRow{HedgeCostBP: h, Outcomes: outs})
+	}
+	return rows, nil
 }

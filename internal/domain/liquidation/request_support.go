@@ -256,9 +256,13 @@ func (p fillPlan) capped() bool { return p.kept.Cmp(p.preCap) < 0 }
 // planFill sizes the legs in order so the cumulative USDC paid stays within the debt (D-28, D-59).
 func planFill(d FillDecision) (fillPlan, error) {
 	plan := fillPlan{preCap: sumQty(d.Legs), proceeds: shared.ZeroMoney()}
+	legs, err := sizeLegs(d)
+	if err != nil {
+		return fillPlan{}, err
+	}
 	remaining := d.Health.Debt
 	exhausted := false
-	for _, l := range d.Legs {
+	for _, l := range legs {
 		if !exhausted {
 			n, err := shared.Notional(l.Quantity, l.Price, shared.RoundDown)
 			if err != nil {
@@ -288,6 +292,42 @@ func planFill(d FillDecision) (fillPlan, error) {
 	}
 	plan.kept = sumQty(plan.legs)
 	return plan, nil
+}
+
+// sizeLegs trims the legs, in order, to the quantity that restores the position's
+// health (D-95, FR-LIQ-16) when the decision carries a sizing; a leg trimmed to
+// zero is dropped by planFill like a leg beyond the debt cap. A full sale, a
+// position already at the target and a decision without sizing keep the legs as decided.
+// The restoring quantity is computed at the lowest leg price, so the target is reached
+// whichever legs fill.
+func sizeLegs(d FillDecision) ([]events.FillLeg, error) {
+	sz := d.Health.Sizing
+	if sz == nil || len(d.Legs) == 0 {
+		return d.Legs, nil
+	}
+	low := d.Legs[0].Price
+	for _, l := range d.Legs[1:] {
+		if l.Price.Cmp(low) < 0 {
+			low = l.Price
+		}
+	}
+	res, err := RestoreQuantity(*sz, d.Health.Debt, d.Observation.Price, low)
+	if err != nil {
+		return nil, err
+	}
+	if res.Full || res.Quantity.IsZero() {
+		return d.Legs, nil
+	}
+	left := res.Quantity
+	out := make([]events.FillLeg, len(d.Legs))
+	for i, l := range d.Legs {
+		if l.Quantity.Cmp(left) > 0 {
+			l.Quantity = left
+		}
+		out[i] = l
+		left, _ = left.Sub(l.Quantity)
+	}
+	return out, nil
 }
 
 // settle moves the request to Settling with the kept legs, each pending with its first attempt due now (D-61).

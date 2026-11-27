@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"reflect"
+	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/events"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -30,13 +31,39 @@ type tally struct {
 	notional shared.Money
 	discNum  *big.Int
 	discDen  *big.Int
+
+	pos map[string]*posTally
+}
+
+// posTally is what the event log says about one position (D-97).
+type posTally struct {
+	trigger  time.Time
+	ref      shared.Price
+	qty      shared.Quantity
+	proceeds shared.Money
+	penalty  *big.Int // micros
+	bad      shared.Money
+}
+
+func posKey(venue shared.VenueID, pos shared.PositionID) string {
+	return venue.String() + "/" + pos.String()
+}
+
+func (t *tally) position(venue shared.VenueID, pos shared.PositionID) *posTally {
+	k := posKey(venue, pos)
+	p, ok := t.pos[k]
+	if !ok {
+		p = &posTally{qty: shared.ZeroQuantity(), proceeds: shared.ZeroMoney(), penalty: new(big.Int), bad: shared.ZeroMoney()}
+		t.pos[k] = p
+	}
+	return p
 }
 
 func newTally() *tally {
 	return &tally{
 		refs: map[string]shared.Price{}, auctionRef: map[string]shared.Price{}, auctionIdx: map[shared.AuctionID]int{},
 		legRef: map[shared.FillID]shared.Price{}, bad: shared.ZeroMoney(), volume: shared.ZeroQuantity(), notional: shared.ZeroMoney(),
-		discNum: new(big.Int), discDen: new(big.Int),
+		discNum: new(big.Int), discDen: new(big.Int), pos: map[string]*posTally{},
 	}
 }
 
@@ -75,12 +102,22 @@ func (t *tally) fold(ev events.DomainEvent) error {
 		t.clear(e)
 	case events.LiquidationSettling:
 		t.decide(e)
+	case events.LiquidationRequested:
+		t.request(e)
 	case events.LiquidationFilled:
-		return t.settle(e.Asset.Symbol(), e.Legs, e.Shortfall)
+		return t.settle(e.Asset.Symbol(), e.VenueID, e.PositionID, e.Legs, e.Shortfall)
 	case events.LiquidationAuctioned:
-		return t.settle(e.Asset.Symbol(), e.Legs, e.Shortfall)
+		return t.settle(e.Asset.Symbol(), e.VenueID, e.PositionID, e.Legs, e.Shortfall)
 	}
 	return nil
+}
+
+// request records the first submission of a position: its instant and the reference price then in force.
+func (t *tally) request(e events.LiquidationRequested) {
+	p := t.position(e.VenueID, e.PositionID)
+	if p.trigger.IsZero() {
+		p.trigger, p.ref = e.OccurredAt().UTC(), t.refs[e.Asset.Symbol()]
+	}
 }
 
 func (t *tally) clear(e events.AuctionCleared) {
@@ -117,9 +154,13 @@ func priceText(p shared.Price) string {
 }
 
 // settle adds the settled legs and the recognised shortfall of one request.
-func (t *tally) settle(sym string, legs []events.FillLeg, shortfall shared.Money) error {
+func (t *tally) settle(sym string, venue shared.VenueID, pos shared.PositionID, legs []events.FillLeg, shortfall shared.Money) error {
 	var err error
 	if t.bad, err = t.bad.Add(shortfall); err != nil {
+		return err
+	}
+	pt := t.position(venue, pos)
+	if pt.bad, err = pt.bad.Add(shortfall); err != nil {
 		return err
 	}
 	for _, leg := range legs {
@@ -130,7 +171,29 @@ func (t *tally) settle(sym string, legs []events.FillLeg, shortfall shared.Money
 		if err := t.addLeg(leg, ref); err != nil {
 			return err
 		}
+		if err := pt.addLeg(leg, ref); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// addLeg adds a settled leg: quantity, proceeds floor(q*price) and the discount cost q*(ref-price).
+func (p *posTally) addLeg(leg events.FillLeg, ref shared.Price) error {
+	var err error
+	if p.qty, err = p.qty.Add(leg.Quantity); err != nil {
+		return err
+	}
+	n, err := shared.Notional(leg.Quantity, leg.Price, shared.RoundDown)
+	if err != nil {
+		return err
+	}
+	if p.proceeds, err = p.proceeds.Add(n); err != nil {
+		return err
+	}
+	diff := new(big.Int).Sub(ref.Micros(), leg.Price.Micros())
+	diff.Mul(diff, leg.Quantity.Units())
+	p.penalty.Add(p.penalty, diff.Quo(diff, big.NewInt(weiPerToken)))
 	return nil
 }
 
@@ -159,7 +222,7 @@ func (t *tally) addLeg(leg events.FillLeg, ref shared.Price) error {
 
 // metrics returns the metric set without the queue and LTV figures.
 func (t *tally) metrics() (Metrics, error) {
-	m := Metrics{BadDebt: t.bad, FillCount: t.fills, FillVolume: t.volume, FillNotional: t.notional, Auctions: t.auctions}
+	m := Metrics{BadDebt: t.bad, FillCount: t.fills, FillVolume: t.volume, FillNotional: t.notional, FillVolumeUSD: t.notional, Auctions: t.auctions}
 	if t.discDen.Sign() > 0 {
 		num := new(big.Int).Mul(t.discNum, big.NewInt(10_000))
 		m.AvgDiscountBP = num.Div(num, t.discDen).Int64()

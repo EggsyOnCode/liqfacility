@@ -228,6 +228,9 @@ func (d *driver) metrics(ctx context.Context) (Metrics, error) {
 		return Metrics{}, err
 	}
 	m.PeakQueue = d.peak
+	if m.Positions, err = d.positionReports(); err != nil {
+		return Metrics{}, err
+	}
 	outcomes, err := d.positionOutcomes(ctx)
 	if err != nil {
 		return Metrics{}, err

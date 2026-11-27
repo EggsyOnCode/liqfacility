@@ -89,12 +89,34 @@ type Input struct {
 	// Path is the perp-reconstructed reference, ascending by At; the price at t
 	// is the last point with At <= t, FriClose before the first point. Empty when
 	// the weekend has no perp data.
-	Path      []PricePoint
+	Path []PricePoint
+	// ResumeAt is the instant the reference feed resumes after the closure; zero
+	// means FeedResume(WindowStart), the Sunday 20:00 New York of a weekend. A
+	// weeknight closure sets 20:00 New York of its close date, the start of the
+	// overnight session (PROVISIONAL D-101).
+	ResumeAt  time.Time
 	Positions []Position
 	Curve     impact.Curve
 	// Scenario and Root drive Strategy D through runner.Run; nil Scenario means D is not run.
 	Scenario *scenario.Scenario
 	Root     string
+}
+
+// resume is the feed resumption instant of the input.
+func (in Input) resume() time.Time {
+	if !in.ResumeAt.IsZero() {
+		return in.ResumeAt
+	}
+	return FeedResume(in.WindowStart)
+}
+
+// weeknightResume is 20:00 New York of the close date of a weeknight closure.
+func weeknightResume(closeDate time.Time) time.Time {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		loc = time.UTC
+	}
+	return time.Date(closeDate.Year(), closeDate.Month(), closeDate.Day(), 20, 0, 0, 0, loc).UTC()
 }
 
 // PriceAt returns the perp-reconstructed reference price at t: the Price of the
@@ -123,12 +145,15 @@ func InputFromWeekend(w runner.Weekend, p runner.PerpPath, pos []runner.BucketPo
 	if w.HasPerp {
 		in.Path = weekendPath(p)
 	}
+	if w.Weeknight {
+		in.ResumeAt = weeknightResume(w.FriDate)
+	}
 	for _, b := range pos {
 		l, ok := lltv[b.Market]
 		if !ok {
 			return Input{}, fmt.Errorf("%w: liquidation LTV of market %q", shared.ErrNotFound, b.Market)
 		}
-		q, err := shared.QuantityForMoney(b.Collateral, w.FriClose, shared.RoundUp)
+		q, err := runner.CollateralQuantity(b.Collateral, w.FriClose)
 		if err != nil {
 			return Input{}, err
 		}

@@ -69,11 +69,12 @@ type Classification struct {
 	HasPerp     bool
 }
 
-// Severity is max(abs(GapPPM), -DrawdownPPM when HasPerp), the key used to rank top-ups.
+// Severity is max(-GapPPM, -DrawdownPPM when HasPerp), floored at zero: only
+// downside moves count (D-99). It is the key used to rank top-ups.
 func (c Classification) Severity() int64 {
-	sev := c.GapPPM
-	if sev < 0 {
-		sev = -sev
+	sev := int64(0)
+	if c.GapPPM < 0 {
+		sev = -c.GapPPM
 	}
 	if c.HasPerp && -c.DrawdownPPM > sev {
 		sev = -c.DrawdownPPM
@@ -84,11 +85,7 @@ func (c Classification) Severity() int64 {
 // crossing reports which criteria reach thresholdBP.
 func crossing(w Weekend, thresholdBP int) (gap, drawdown bool) {
 	limit := int64(thresholdBP) * 100
-	g := w.GapPPM
-	if g < 0 {
-		g = -g
-	}
-	return g >= limit, w.HasPerp && w.DrawdownPPM <= -limit
+	return w.GapPPM <= -limit, w.HasPerp && w.DrawdownPPM <= -limit
 }
 
 func criterionOf(gap, drawdown bool) StressCriterion {
@@ -104,9 +101,9 @@ func criterionOf(gap, drawdown bool) StressCriterion {
 }
 
 // Classify applies D-35. A criterion crosses threshold T bp when
-// abs(GapPPM) >= T*100 (Monday gap, either direction) or, only when HasPerp,
-// DrawdownPPM <= -T*100 (worst perp drawdown from the Friday close; a rise
-// never counts). Tier is primary when any criterion crosses the primary
+// GapPPM <= -T*100 (a Monday gap down) or, only when HasPerp,
+// DrawdownPPM <= -T*100 (worst perp drawdown from the Friday close). Upside
+// moves never count (D-99, downside-only stress). Tier is primary when any criterion crosses the primary
 // threshold, else top_up when any crosses the top-up threshold, else none.
 // Criterion names the criteria that crossed the threshold OF THE ASSIGNED TIER
 // (both when both did); CriterionNone for TierNone. Equality triggers.

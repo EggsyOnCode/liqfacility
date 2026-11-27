@@ -23,7 +23,9 @@ prices:
 opens:
   TSLAx:
     - {session: 2026-02-09, price: "100"}
-positions: []
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "40", debt: "2000", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-2, asset: TSLAx, collateral: "40", debt: "2400", lltv_bp: 8000}
 actions:
   - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 300, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
   - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-b, provider: prov-b, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}

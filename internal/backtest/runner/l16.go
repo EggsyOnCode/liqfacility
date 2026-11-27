@@ -1,7 +1,11 @@
 package runner
 
 import (
+	"fmt"
 	"io"
+	"math/big"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/config"
@@ -15,7 +19,15 @@ import (
 // rounding dust. Both BuildScenario and baselines.InputFromWeekend use it.
 // An invalid amount or price is shared.ErrInvalidValue.
 func CollateralQuantity(usd shared.Money, price shared.Price) (shared.Quantity, error) {
-	panic("unimplemented")
+	if !usd.IsValid() || usd.Sign() < 0 || !price.IsValid() {
+		return shared.Quantity{}, invalid("collateral quantity needs a non-negative amount and a positive price")
+	}
+	num := new(big.Int).Mul(usd.Micros(), big.NewInt(weiPerToken))
+	q, rem := new(big.Int).QuoRem(num, price.Micros(), new(big.Int))
+	if rem.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return shared.NewQuantity(q)
 }
 
 // Liquidatable is the one liquidation trigger of every strategy (D-94 (1-2),
@@ -24,7 +36,14 @@ func CollateralQuantity(usd shared.Money, price shared.Price) (shared.Quantity, 
 // rounding of the collateral value). A zero collateral with a positive debt is
 // liquidatable; a zero debt never is. Invalid inputs are shared.ErrInvalidValue.
 func Liquidatable(collateral shared.Quantity, debt shared.Money, lltv shared.BasisPoints, price shared.Price) (bool, error) {
-	panic("unimplemented")
+	if !collateral.IsValid() || !debt.IsValid() || debt.Sign() < 0 || !price.IsValid() {
+		return false, invalid("liquidatable needs a valid collateral, a non-negative debt and a positive price")
+	}
+	lhs := new(big.Int).Mul(debt.Micros(), big.NewInt(bpDenominator))
+	lhs.Mul(lhs, big.NewInt(weiPerToken))
+	rhs := new(big.Int).Mul(collateral.Units(), price.Micros())
+	rhs.Mul(rhs, big.NewInt(lltv.Value()))
+	return lhs.Cmp(rhs) > 0, nil
 }
 
 // PositionStatus is the end state of one position in a run (D-97).
@@ -94,13 +113,82 @@ type PositionReport struct {
 // is shared.ErrInvalidValue; a repeated (symbol, close_date) is shared.ErrConflict).
 // Rows come back sorted by (FriDate, Symbol).
 func ParseWeeknights(r io.Reader) ([]Weekend, error) {
-	panic("unimplemented")
+	records, err := readRecords(r, weeknightsHeader)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Weekend, 0, len(records))
+	seen := map[string]bool{}
+	for i, rec := range records {
+		w, err := parseWeeknightRow(rec)
+		if err != nil {
+			return nil, fmt.Errorf("weeknights row %d: %w", i+1, err)
+		}
+		key := w.Symbol + "|" + w.FriDate.Format("2006-01-02")
+		if seen[key] {
+			return nil, conflict("duplicate weeknight %s", key)
+		}
+		seen[key] = true
+		out = append(out, w)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].FriDate.Equal(out[j].FriDate) {
+			return out[i].FriDate.Before(out[j].FriDate)
+		}
+		return out[i].Symbol < out[j].Symbol
+	})
+	return out, nil
+}
+
+var weeknightsHeader = strings.Split("symbol,weekday,close_date,open_date,window_start_utc,window_end_utc,close_price,open_price,gap_pct,perp_interval,perp_candles,perp_expected,perp_low,max_drawdown_pct,basis_close_perp_vs_close,basis_open_perp_vs_open,tag,flags", ",")
+
+// weeknights.csv columns that are read.
+const (
+	nSymbol = iota
+	nWeekday
+	nClose
+	nOpen
+	nStart
+	nEnd
+	nClosePrice
+	nOpenPrice
+	nGap
+	nInterval
+	nCandles
+	nExpected
+	nLow
+	nDrawdown
+	nFlags = 17
+)
+
+func parseWeeknightRow(rec []string) (Weekend, error) {
+	if rec[nSymbol] == "" {
+		return Weekend{}, invalid("empty symbol")
+	}
+	switch rec[nWeekday] {
+	case "Mon", "Tue", "Wed", "Thu":
+	default:
+		return Weekend{}, invalid("weekday %q is not Mon..Thu", rec[nWeekday])
+	}
+	// The weeknight columns map onto the weekend parsers through a weekend-shaped record.
+	wk := make([]string, len(weekendsHeader))
+	wk[wSymbol], wk[wFri], wk[wMon], wk[wStart], wk[wEnd] = rec[nSymbol], rec[nClose], rec[nOpen], rec[nStart], rec[nEnd]
+	wk[wClose], wk[wOpen], wk[wGap] = rec[nClosePrice], rec[nOpenPrice], rec[nGap]
+	wk[wInterval], wk[wCandles], wk[wExpected], wk[wLow], wk[wDrawdown] = rec[nInterval], rec[nCandles], rec[nExpected], rec[nLow], rec[nDrawdown]
+	wk[wBoats], wk[wFlags] = "0", rec[nFlags]
+	w, err := parseWeekendRow(wk)
+	if err != nil {
+		return Weekend{}, err
+	}
+	if !w.MonDate.After(w.FriDate) {
+		return Weekend{}, invalid("open date %s not after close date %s", rec[nOpen], rec[nClose])
+	}
+	w.Weeknight, w.Weekday = true, rec[nWeekday]
+	return w, nil
 }
 
 // LoadWeeknightsFile reads and parses a weeknights.csv file.
-func LoadWeeknightsFile(path string) ([]Weekend, error) {
-	panic("unimplemented")
-}
+func LoadWeeknightsFile(path string) ([]Weekend, error) { return loadFile(path, ParseWeeknights) }
 
 // LLTVRun is the position book of one LLTV of the sweep (D-98, FR-BL-12).
 type LLTVRun struct {
@@ -120,5 +208,38 @@ type LLTVRun struct {
 // An empty list, a spread that is not in 1..lltv-1, an lltv outside 1..10000 or
 // an invalid distribution is shared.ErrInvalidValue.
 func LLTVSweepRuns(p PositionsFile, d config.LTVDistribution, lltvBPs []int, spreadBP int) ([]LLTVRun, error) {
-	panic("unimplemented")
+	if len(lltvBPs) == 0 {
+		return nil, invalid("no LLTVs to sweep")
+	}
+	runs := make([]LLTVRun, 0, len(lltvBPs))
+	for _, lltv := range lltvBPs {
+		if lltv < 1 || lltv > bpDenominator || spreadBP < 1 || spreadBP >= lltv {
+			return nil, invalid("LLTV %d with spread %d outside 1 <= spread < LLTV <= 10000", lltv, spreadBP)
+		}
+		run, err := lltvRun(p, d, lltv, spreadBP)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, nil
+}
+
+func lltvRun(p PositionsFile, d config.LTVDistribution, lltv, spreadBP int) (LLTVRun, error) {
+	bp, err := shared.NewBasisPoints(int64(lltv))
+	if err != nil {
+		return LLTVRun{}, err
+	}
+	file := p
+	file.Markets = make([]LendingMarket, len(p.Markets))
+	for i, m := range p.Markets {
+		m.MaxLTV = bp
+		file.Markets[i] = m
+	}
+	dist := config.LTVDistribution{StartBP: lltv - spreadBP, EndBP: lltv, Buckets: d.Buckets}
+	ps, err := DerivePositions(file, dist)
+	if err != nil {
+		return LLTVRun{}, err
+	}
+	return LLTVRun{LLTVBP: lltv, File: file, LTV: dist, Positions: ps}, nil
 }

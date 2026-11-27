@@ -74,6 +74,7 @@ func FacilityConfig(cfg config.Config) (facility.Config, error) {
 		IndicativeInterval: cfg.Auction.IndicativeInterval, SettlementMaxRetries: cfg.Settlement.MaxRetries,
 		SettlementRetryBackoff: cfg.Settlement.RetryBackoff, PhaseValidUntilMargin: cfg.PhaseOracle.ValidUntilMargin,
 		MaxConflictRetries: cfg.Concurrency.MaxConflictRetries, ReconciliationInterval: cfg.Scheduler.ReconciliationInterval,
+		TargetBufferBP: cfg.Liquidation.TargetBufferBP, UnderwaterLTVBP: cfg.Liquidation.UnderwaterLTVBP,
 	}, nil
 }
 
