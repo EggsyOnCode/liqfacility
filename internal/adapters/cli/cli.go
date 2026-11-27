@@ -76,7 +76,7 @@ const (
 //	escrow balance --provider P
 //	reconciliation report
 //	backtest run <scenario> [-o FILE]
-//	bench run
+//	bench run [-o DIR]
 //
 // Mutating commands send Idempotency-Key from --idempotency-key, or a fresh
 // random key when the flag is absent. A non-2xx response makes the exit code 1
@@ -210,7 +210,7 @@ commands:
   escrow balance --provider P
   reconciliation report
   backtest run <scenario> [-o FILE]
-  bench run
+  bench run [-o DIR]
 
 environment: LIQCTL_SERVER, LIQCTL_API_KEY (flags win). Mutating commands accept --idempotency-key.
 `

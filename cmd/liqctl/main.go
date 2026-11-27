@@ -1,7 +1,7 @@
 // Command liqctl is the command-line client of the facility: an HTTP client of
 // the API plus the `backtest run` command (the in-process harness of M7, run
-// from the repository root or with LIQCTL_ROOT set) and `bench run`, which
-// reports "not yet wired" until M10.
+// from the repository root or with LIQCTL_ROOT set) and `bench run`, the
+// five-strategy benchmark report.
 package main
 
 import (

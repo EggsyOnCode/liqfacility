@@ -23,7 +23,7 @@ STATICCHECK_VERSION   := 2025.1.1
 GREMLINS_VERSION      := v0.5.0
 ABIGEN_VERSION        := v1.15.11
 
-.PHONY: backtest-determinism gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools bindings
+.PHONY: bench backtest-determinism gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools bindings
 
 ci: fmt-check vet lint staticcheck test cover arch trace nofloat gates-selftest forge-fmt forge-test
 
@@ -96,3 +96,8 @@ backtest-determinism:
 	.tools/liqctl-bt backtest run $(BT_SCENARIO) -o backtest-determinism-b.out
 	cmp backtest-determinism-a.out backtest-determinism-b.out
 	@echo "backtest-determinism: identical"
+
+# FR-BL-06: regenerates the committed benchmark report (docs/benchmark/report.md); two runs are byte-identical.
+bench:
+	go build -o .tools/liqctl-bench ./cmd/liqctl
+	.tools/liqctl-bench bench run -o docs/benchmark
