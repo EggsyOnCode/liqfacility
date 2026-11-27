@@ -62,6 +62,14 @@ What the adapter cannot do (FR-MOR-04, covered by `contracts/test/fork/MorphoAda
   liquidation, so its discount is bounded by Morpho's liquidation incentive (6 percent at an LLTV of
   0.8), not by the cap (PROVISIONAL D-L14-03). A fill that repays the whole debt has no such bound.
 
+Sizing and coverage (FR-COV-10, D-106). A Morpho fill is sized by the same Go restore-to-target rule
+as every other fill (FR-LIQ-16): it restores the position to an LTV of at most the LLTV minus
+`liquidation.target_buffer_bp`, and an underwater position follows D-93. Nothing in the adapter
+contract changes for this. Morpho's LLTV is fixed per market and cannot be gated: Morpho enforces it
+and no facility can move it. Coverage is published for Morpho assets but is informational only: the
+adapter does not read it, so a fill settles whether coverage is unset, zero or expired. The
+lltvBase/lltvBoost gate exists only on RefVenue.
+
 The adapter has a single-operator trust assumption like the rest of the MVP: only the configured
 `FacilityEscrow` calls it, and that escrow is instructed by one operator key.
 
