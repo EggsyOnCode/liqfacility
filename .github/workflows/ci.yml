@@ -1,0 +1,49 @@
+# Mirrors `make ci`. No remote exists yet, so this workflow has never run.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.6"
+          cache: true
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.2.3
+
+      # Pinned Go tools (versions in tools.md and the Makefile).
+      - name: Install pinned Go tools
+        run: make tools
+
+      # gofmt, vet, golangci-lint, staticcheck, go test -race, coverage gate,
+      # archtest, traceability, nofloat, gate self-test, forge fmt, forge test.
+      - name: make ci
+        run: make ci
+
+  mutation:
+    # Mutation testing is not part of `make ci`; it runs as its own job.
+    runs-on: ubuntu-24.04
+    needs: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.6"
+          cache: true
+      - name: Install pinned Go tools
+        run: make tools
+      - name: make mutation-ci
+        run: make mutation-ci
