@@ -68,11 +68,16 @@ func (s *Service) restoreSizing(venue shared.VenueID, pv ports.PositionView) (*l
 	if cfg.UnderwaterLTVBP <= 0 || lltv < 1 || buffer < 0 || buffer >= lltv || !pv.Collateral.IsValid() || pv.Collateral.IsZero() {
 		return nil, nil
 	}
-	limit := cfg.DefaultDiscountCapBP
+	limit, explicit := cfg.DefaultDiscountCapBP, false
 	if v, ok := cfg.DiscountCapBPByMarket[venue.String()]; ok {
-		limit = v
+		limit, explicit = v, true
 	}
 	if bound := shared.BasisPointsDenominator - (lltv - buffer); int64(limit) >= bound {
+		if !explicit {
+			// PROVISIONAL D-121: only a market whose cap is configured explicitly is rejected at submit; the
+			// unconfigured default cap is left to config validation, so the fill stays unsized (D-103(c)).
+			return nil, nil
+		}
 		return nil, invalid("market %s: the discount cap %d bp leaves no room for the restore target (must be below %d bp, D-106)", venue, limit, bound)
 	}
 	return &liquidation.RestoreSizing{Collateral: pv.Collateral, LLTVBP: lltv, TargetBufferBP: buffer, UnderwaterLTVBP: int64(cfg.UnderwaterLTVBP)}, nil
