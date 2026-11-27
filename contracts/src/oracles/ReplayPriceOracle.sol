@@ -2,25 +2,35 @@
 pragma solidity ^0.8.19;
 
 /// @title ReplayPriceOracle
-/// @notice STUB (red phase). Deterministic owner-set price, Morpho 1e36 convention.
-///         Constructor: the owner. `price()` is the Morpho IOracle entry point.
+/// @notice Deterministic owner-set price for replays and tests. Morpho convention: the price of
+///         1 raw unit of collateral in raw units of the loan token, scaled by 1e36.
 contract ReplayPriceOracle {
-    error Unimplemented();
+    /// @notice Thrown when a non-owner sets the price.
     error NotOwner();
 
+    /// @notice Emitted when the price changes.
+    /// @param price The new price, scaled by 1e36.
     event PriceSet(uint256 price);
 
-    constructor(address) {}
+    address public owner;
+    uint256 private _price;
 
-    function owner() external pure returns (address) {
-        revert Unimplemented();
+    /// @param owner_ The account allowed to set the price.
+    constructor(address owner_) {
+        owner = owner_;
     }
 
-    function price() external pure returns (uint256) {
-        revert Unimplemented();
+    /// @notice The current price (Morpho `IOracle.price`).
+    /// @return The price scaled by 1e36.
+    function price() external view returns (uint256) {
+        return _price;
     }
 
-    function setPrice(uint256) external pure {
-        revert Unimplemented();
+    /// @notice Set the price. Only the owner.
+    /// @param newPrice The new price scaled by 1e36.
+    function setPrice(uint256 newPrice) external {
+        if (msg.sender != owner) revert NotOwner();
+        _price = newPrice;
+        emit PriceSet(newPrice);
     }
 }

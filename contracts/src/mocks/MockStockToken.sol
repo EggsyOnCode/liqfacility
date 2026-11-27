@@ -2,10 +2,10 @@
 pragma solidity ^0.8.19;
 
 /// @title MockStockToken
-/// @notice STUB (red phase). 18-decimals ERC-20 with optional transfer-allowlist mode (default
-///         off, D-30). Constructor: name, symbol; the deployer is the owner.
+/// @notice 18-decimals ERC-20 standing in for a tokenized stock, with an optional
+///         transfer-allowlist mode (default off, D-30, FR-VEN-08): when on, a transfer reverts
+///         unless the recipient is allowlisted. The deployer is the owner.
 contract MockStockToken {
-    error Unimplemented();
     error NotOwner();
     error NotAllowlisted(address account);
 
@@ -14,65 +14,63 @@ contract MockStockToken {
     event AllowlistModeSet(bool enabled);
     event AllowlistSet(address indexed account, bool allowed);
 
-    constructor(string memory, string memory) {}
+    string public name;
+    string public symbol;
+    uint8 public constant decimals = 18;
+    uint256 public totalSupply;
+    address public owner;
+    bool public allowlistMode;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+    mapping(address => bool) public isAllowed;
 
-    function owner() external pure returns (address) {
-        revert Unimplemented();
+    constructor(string memory name_, string memory symbol_) {
+        name = name_;
+        symbol = symbol_;
+        owner = msg.sender;
     }
 
-    function name() external pure returns (string memory) {
-        revert Unimplemented();
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        emit Approval(msg.sender, spender, amount);
+        return true;
     }
 
-    function symbol() external pure returns (string memory) {
-        revert Unimplemented();
+    function transfer(address to, uint256 amount) external returns (bool) {
+        _move(msg.sender, to, amount);
+        return true;
     }
 
-    function decimals() external pure returns (uint8) {
-        revert Unimplemented();
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        uint256 allowed = allowance[from][msg.sender];
+        if (allowed != type(uint256).max) allowance[from][msg.sender] = allowed - amount;
+        _move(from, to, amount);
+        return true;
     }
 
-    function totalSupply() external pure returns (uint256) {
-        revert Unimplemented();
+    /// @notice Open mint for tests; not subject to the allowlist.
+    function mint(address to, uint256 amount) external {
+        totalSupply += amount;
+        balanceOf[to] += amount;
+        emit Transfer(address(0), to, amount);
     }
 
-    function balanceOf(address) external pure returns (uint256) {
-        revert Unimplemented();
+    function setAllowlistMode(bool enabled) external {
+        if (msg.sender != owner) revert NotOwner();
+        allowlistMode = enabled;
+        emit AllowlistModeSet(enabled);
     }
 
-    function allowance(address, address) external pure returns (uint256) {
-        revert Unimplemented();
+    function setAllowed(address account, bool allowed) external {
+        if (msg.sender != owner) revert NotOwner();
+        isAllowed[account] = allowed;
+        emit AllowlistSet(account, allowed);
     }
 
-    function approve(address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function transfer(address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function transferFrom(address, address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function mint(address, uint256) external pure {
-        revert Unimplemented();
-    }
-
-    function allowlistMode() external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function isAllowed(address) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function setAllowlistMode(bool) external pure {
-        revert Unimplemented();
-    }
-
-    function setAllowed(address, bool) external pure {
-        revert Unimplemented();
+    function _move(address from, address to, uint256 amount) internal {
+        if (allowlistMode && !isAllowed[to]) revert NotAllowlisted(to);
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+        emit Transfer(from, to, amount);
     }
 }

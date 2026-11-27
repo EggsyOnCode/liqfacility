@@ -2,50 +2,45 @@
 pragma solidity ^0.8.19;
 
 /// @title MockUSDC
-/// @notice STUB (red phase). 6-decimals ERC-20 with open `mint`.
+/// @notice 6-decimals ERC-20 with open `mint`, for tests and the sandbox.
 contract MockUSDC {
-    error Unimplemented();
-
     event Transfer(address indexed from, address indexed to, uint256 value);
     event Approval(address indexed owner, address indexed spender, uint256 value);
 
-    function name() external pure returns (string memory) {
-        revert Unimplemented();
+    string public constant name = "Mock USDC";
+    string public constant symbol = "mUSDC";
+    uint8 public constant decimals = 6;
+    uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        emit Approval(msg.sender, spender, amount);
+        return true;
     }
 
-    function symbol() external pure returns (string memory) {
-        revert Unimplemented();
+    function transfer(address to, uint256 amount) external returns (bool) {
+        _move(msg.sender, to, amount);
+        return true;
     }
 
-    function decimals() external pure returns (uint8) {
-        revert Unimplemented();
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        uint256 allowed = allowance[from][msg.sender];
+        if (allowed != type(uint256).max) allowance[from][msg.sender] = allowed - amount;
+        _move(from, to, amount);
+        return true;
     }
 
-    function totalSupply() external pure returns (uint256) {
-        revert Unimplemented();
+    function mint(address to, uint256 amount) external {
+        totalSupply += amount;
+        balanceOf[to] += amount;
+        emit Transfer(address(0), to, amount);
     }
 
-    function balanceOf(address) external pure returns (uint256) {
-        revert Unimplemented();
-    }
-
-    function allowance(address, address) external pure returns (uint256) {
-        revert Unimplemented();
-    }
-
-    function approve(address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function transfer(address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function transferFrom(address, address, uint256) external pure returns (bool) {
-        revert Unimplemented();
-    }
-
-    function mint(address, uint256) external pure {
-        revert Unimplemented();
+    function _move(address from, address to, uint256 amount) internal {
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+        emit Transfer(from, to, amount);
     }
 }
