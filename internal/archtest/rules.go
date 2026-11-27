@@ -56,6 +56,7 @@ func domainContext(r string) string {
 //	        from rule 1 (contexts cannot import each other).
 //	Rule 3: internal/app does not import adapters (or cmd, backtest); it may
 //	        import the standard library, domain, ports and other app packages.
+//	D-L8-08: internal/ports/porttest may also import internal/ports.
 //	D-18:   internal/ports imports only the standard library and domain
 //	        packages (aggregates included).
 func Check(g Graph) []string {
@@ -85,6 +86,10 @@ func checkImport(from, imp string) string {
 		return checkDomain(from, to, internal)
 	case underPrefix(from, "internal/app"):
 		return checkApp(imp, to, internal)
+	case from == "internal/ports/porttest":
+		if !internal || (to != "internal/ports" && !underPrefix(to, "internal/domain")) {
+			return "porttest may import only the standard library, ports and domain (D-L8-08)"
+		}
 	case underPrefix(from, "internal/ports"):
 		if !internal || !underPrefix(to, "internal/domain") {
 			return "ports may import only the standard library and domain (D-18)"
