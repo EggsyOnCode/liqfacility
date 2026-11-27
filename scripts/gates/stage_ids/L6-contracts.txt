@@ -1,0 +1,10 @@
+# Requirement IDs owned by lane L6-contracts (Milestone M8, Solidity contracts under contracts/src).
+# MorphoClosedMarketAdapter (FR-MOR-*) and the Go bindings/watcher (FR-LIQ-15) are not in this lane.
+FR-VEN-01
+FR-VEN-02
+FR-VEN-03
+FR-VEN-04
+FR-VEN-05
+FR-VEN-06
+FR-VEN-07
+FR-VEN-08
