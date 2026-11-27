@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -378,7 +379,7 @@ func (h *harness) do(r req) resp {
 	if err != nil {
 		h.t.Fatalf("request: %v", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return resp{Status: res.StatusCode, Header: res.Header, Body: b}
 }
@@ -448,3 +449,52 @@ func (h *harness) mu()   { h.f.mu.Lock() }
 func (h *harness) unmu() { h.f.mu.Unlock() }
 
 type optionsT = apihttp.Options
+
+func asObj(v any) map[string]any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		panic("not a JSON object")
+	}
+	return m
+}
+
+func asArr(v any) []any {
+	a, ok := v.([]any)
+	if !ok {
+		panic("not a JSON array")
+	}
+	return a
+}
+
+// direct serves a request straight into the handler, bypassing the Go HTTP
+// client so header values reach the server exactly as given (the client trims
+// or rejects whitespace and control characters). Headers are set verbatim.
+func (h *harness) direct(method, path, body string, hdr map[string]string) resp {
+	h.t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	r := httptest.NewRequest(method, path, rd)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		r.Header[nethttp.CanonicalHeaderKey(k)] = []string{v}
+	}
+	w := httptest.NewRecorder()
+	h.srv.ServeHTTP(w, r)
+	res := w.Result()
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return resp{Status: res.StatusCode, Header: res.Header, Body: b}
+}
+
+// as is a checked type assertion for recorded call arguments.
+func as[T any](v any) T {
+	t, ok := v.(T)
+	if !ok {
+		panic(fmt.Sprintf("recorded argument has type %T, want %T", v, t))
+	}
+	return t
+}

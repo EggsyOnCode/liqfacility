@@ -23,7 +23,7 @@ func TestFR_API_01_RegisterProvider(t *testing.T) {
 	if got := r.JSON()["providerId"]; got != "prov-new" {
 		t.Fatalf("providerId = %v", got)
 	}
-	c := h.f.last("RegisterProvider").(app.RegisterProvider)
+	c := as[app.RegisterProvider](h.f.last("RegisterProvider"))
 	if c.DisplayName != "Acme Capital" || c.SettlementAddress != "0x00000000000000000000000000000000000000aa" {
 		t.Fatalf("command = %+v", c)
 	}
@@ -56,7 +56,7 @@ func TestFR_API_01_PostCommitment(t *testing.T) {
 	if r.Status != 201 || r.JSON()["commitmentId"] != "com-1" {
 		t.Fatalf("status %d body %s", r.Status, r.Body)
 	}
-	c := h.f.last("PostCommitment").(app.PostCommitment)
+	c := as[app.PostCommitment](h.f.last("PostCommitment"))
 	if c.ProviderID != "prov-1" {
 		t.Fatalf("provider from key principal expected, got %q", c.ProviderID)
 	}
@@ -82,7 +82,7 @@ func TestFR_API_01_PostCommitmentNonUTCOffsetNormalised(t *testing.T) {
 	if r.Status != 201 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	c := h.f.last("PostCommitment").(app.PostCommitment)
+	c := as[app.PostCommitment](h.f.last("PostCommitment"))
 	if !c.Window.Start().Equal(time.Date(2026, 3, 7, 14, 30, 0, 0, time.UTC)) || c.Window.Start().Location() != time.UTC {
 		t.Fatalf("start %v", c.Window.Start())
 	}
@@ -94,7 +94,7 @@ func TestFR_API_01_PostCommitmentFeeDefaultsToZero(t *testing.T) {
 	if r.Status != 201 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	if c := h.f.last("PostCommitment").(app.PostCommitment); c.Fee.Value() != 0 {
+	if c := as[app.PostCommitment](h.f.last("PostCommitment")); c.Fee.Value() != 0 {
 		t.Fatalf("fee %d", c.Fee.Value())
 	}
 }
@@ -105,7 +105,7 @@ func TestFR_API_01_CancelCommitment(t *testing.T) {
 	if r.Status != 204 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	c := h.f.last("CancelCommitment").(app.CancelCommitment)
+	c := as[app.CancelCommitment](h.f.last("CancelCommitment"))
 	if c.ProviderID != "prov-1" || c.CommitmentID != "com-77" || c.Asset != tsla {
 		t.Fatalf("command %+v", c)
 	}
@@ -117,18 +117,18 @@ func TestFR_API_01_CapacityCurve(t *testing.T) {
 	if r.Status != 200 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	arg := h.f.last("CapacityCurve").(struct {
+	arg := as[struct {
 		Asset shared.AssetID
 		At    time.Time
-	})
+	}](h.f.last("CapacityCurve"))
 	if arg.Asset != tsla || !arg.At.Equal(time.Date(2026, 3, 6, 15, 0, 0, 0, time.UTC)) {
 		t.Fatalf("args %+v", arg)
 	}
-	tiers, _ := r.JSON()["tiers"].([]any)
+	tiers := asArr(r.JSON()["tiers"])
 	if len(tiers) != 2 {
 		t.Fatalf("tiers %v", r.JSON()["tiers"])
 	}
-	t1 := tiers[1].(map[string]any)
+	t1 := asObj(tiers[1])
 	if t1["discountBp"] != float64(250) || t1["quantity"] != "5.5" || t1["cumulative"] != "15.5" {
 		t.Fatalf("tier %v", t1)
 	}
@@ -144,10 +144,10 @@ func TestFR_API_01_CapacityCurveDefaultsToNow(t *testing.T) {
 	if r.Status != 200 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	arg := h.f.last("CapacityCurve").(struct {
+	arg := as[struct {
 		Asset shared.AssetID
 		At    time.Time
-	})
+	}](h.f.last("CapacityCurve"))
 	if !arg.At.Equal(t0) {
 		t.Fatalf("at %v want injected now %v", arg.At, t0)
 	}
@@ -172,7 +172,7 @@ func TestFR_API_01_SubmitLiquidation(t *testing.T) {
 	if r.Status != 201 || r.JSON()["requestId"] != "req-1" {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	c := h.f.last("Submit").(app.SubmitLiquidation)
+	c := as[app.SubmitLiquidation](h.f.last("Submit"))
 	if c.VenueID != "venue-1" || c.PositionID != "pos-9" || c.Asset != tsla {
 		t.Fatalf("command %+v", c)
 	}
@@ -193,7 +193,7 @@ func TestFR_API_01_SubmitShortfallOptionalDefaultsToZeroMoney(t *testing.T) {
 	if r.Status != 201 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	c := h.f.last("Submit").(app.SubmitLiquidation)
+	c := as[app.SubmitLiquidation](h.f.last("Submit"))
 	if !c.EstimatedShortfall.IsValid() || c.EstimatedShortfall.Micros().Sign() != 0 {
 		t.Fatalf("want ZeroMoney (D-62), got %v", c.EstimatedShortfall)
 	}
@@ -204,21 +204,21 @@ func TestFR_API_01_CureAndCancelLiquidation(t *testing.T) {
 	if r := h.post("/v1/liquidations/req-5/cure", secretVenue1, "k1", `{}`); r.Status != 204 {
 		t.Fatalf("cure status %d %s", r.Status, r.Body)
 	}
-	cure := h.f.last("Cure").(app.CureLiquidation)
+	cure := as[app.CureLiquidation](h.f.last("Cure"))
 	if cure.VenueID != "venue-1" || cure.RequestID != "req-5" {
 		t.Fatalf("cure %+v", cure)
 	}
 	if r := h.post("/v1/liquidations/req-5/cancel", secretVenue1, "k2", `{"reason":"venue_cancelled"}`); r.Status != 204 {
 		t.Fatalf("cancel status %d %s", r.Status, r.Body)
 	}
-	cn := h.f.last("CancelLiq").(app.CancelLiquidation)
+	cn := as[app.CancelLiquidation](h.f.last("CancelLiq"))
 	if cn.VenueID != "venue-1" || cn.RequestID != "req-5" || cn.Reason != shared.CancelReasonVenueCancelled {
 		t.Fatalf("cancel %+v", cn)
 	}
 	if r := h.post("/v1/liquidations/req-5/cancel", secretVenue1, "k3", `{"reason":"liquidated_elsewhere"}`); r.Status != 204 {
 		t.Fatalf("status %d", r.Status)
 	}
-	if cn := h.f.last("CancelLiq").(app.CancelLiquidation); cn.Reason != shared.CancelReasonLiquidatedElsewhere {
+	if cn := as[app.CancelLiquidation](h.f.last("CancelLiq")); cn.Reason != shared.CancelReasonLiquidatedElsewhere {
 		t.Fatalf("reason %v", cn.Reason)
 	}
 }
@@ -288,15 +288,15 @@ func TestFR_API_01_FindByPosition(t *testing.T) {
 	if r.Status != 200 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	arg := h.f.last("FindByPosition").(struct {
+	arg := as[struct {
 		V shared.VenueID
 		P shared.PositionID
-	})
+	}](h.f.last("FindByPosition"))
 	if arg.V != "venue-1" || arg.P != "pos-9" {
 		t.Fatalf("args %+v", arg)
 	}
-	rs, _ := r.JSON()["requests"].([]any)
-	if len(rs) != 2 || rs[0].(map[string]any)["requestId"] != "req-1" {
+	rs := asArr(r.JSON()["requests"])
+	if len(rs) != 2 || asObj(rs[0])["requestId"] != "req-1" {
 		t.Fatalf("requests %v", r.JSON()["requests"])
 	}
 }
@@ -323,7 +323,7 @@ func TestFR_API_01_PlaceBid(t *testing.T) {
 	if r.Status != 201 || r.JSON()["bidId"] != "bid-1" {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	c := h.f.last("PlaceBid").(app.PlaceBid)
+	c := as[app.PlaceBid](h.f.last("PlaceBid"))
 	if c.ProviderID != "prov-2" || c.Asset != tsla || !c.LimitPrice.Equal(price("199.5")) || !c.Quantity.Equal(qty("3")) {
 		t.Fatalf("command %+v", c)
 	}
@@ -355,14 +355,14 @@ func TestFR_API_01_EscrowDepositWithdrawBalance(t *testing.T) {
 	if r := h.post("/v1/escrow/prov-1/deposits", secretProv1, "k1", `{"amount":"250.75"}`); r.Status != 204 {
 		t.Fatalf("deposit %d %s", r.Status, r.Body)
 	}
-	d := h.f.last("Deposit").(app.Deposit)
+	d := as[app.Deposit](h.f.last("Deposit"))
 	if d.ProviderID != "prov-1" || d.Amount.Micros().Cmp(bigInt("250750000")) != 0 {
 		t.Fatalf("deposit %+v", d)
 	}
 	if r := h.post("/v1/escrow/prov-1/withdrawals", secretProv1, "k2", `{"amount":"10"}`); r.Status != 204 {
 		t.Fatalf("withdraw %d %s", r.Status, r.Body)
 	}
-	w := h.f.last("Withdraw").(app.Withdraw)
+	w := as[app.Withdraw](h.f.last("Withdraw"))
 	if w.ProviderID != "prov-1" || w.Amount.Micros().Cmp(bigInt("10000000")) != 0 {
 		t.Fatalf("withdraw %+v", w)
 	}
@@ -390,7 +390,7 @@ func TestFR_API_01_ReconciliationReport(t *testing.T) {
 	if len(br) != 1 { // provider key sees its own break only (D-L10-02)
 		t.Fatalf("breaks %v", m["breaks"])
 	}
-	b := br[0].(map[string]any)
+	b := asObj(br[0])
 	if b["providerId"] != "prov-1" || b["field"] != "total" || b["ledger"] != "10" || b["settlement"] != "9" || b["difference"] != "1" {
 		t.Fatalf("break %v", b)
 	}
@@ -410,8 +410,8 @@ func TestFR_API_01_ReconciliationNoBreaksIsEmptyArray(t *testing.T) {
 func TestFR_API_01_ReconciliationNegativeDifferenceIsDecimalString(t *testing.T) {
 	h := newHarness(t)
 	r := h.get("/v1/reconciliation", secretProv2)
-	br := r.JSON()["breaks"].([]any)
-	if len(br) != 1 || br[0].(map[string]any)["difference"] != "-1" {
+	br := asArr(r.JSON()["breaks"])
+	if len(br) != 1 || asObj(br[0])["difference"] != "-1" {
 		t.Fatalf("%v", r.JSON())
 	}
 }
@@ -444,7 +444,7 @@ func TestFR_API_01_ErrorBodyShapeAndRequestID(t *testing.T) {
 	if r.Status != 409 {
 		t.Fatalf("status %d", r.Status)
 	}
-	e := r.JSON()["error"].(map[string]any)
+	e := asObj(r.JSON()["error"])
 	if e["code"] != "market_open" || e["message"] == "" {
 		t.Fatalf("error %v", e)
 	}

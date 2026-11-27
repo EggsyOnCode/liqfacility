@@ -162,7 +162,7 @@ func TestNFR_07_ProviderIDFromKeyNotFromBody(t *testing.T) {
 	if r.Status != 201 {
 		t.Fatalf("status %d %s", r.Status, r.Body)
 	}
-	if h.f.count("PostCommitment") != 1 || h.f.last("PostCommitment").(app.PostCommitment).ProviderID != "prov-2" {
+	if h.f.count("PostCommitment") != 1 || as[app.PostCommitment](h.f.last("PostCommitment")).ProviderID != "prov-2" {
 		t.Fatal("wrong provider")
 	}
 }
@@ -216,13 +216,13 @@ func TestNFR_07_VenueIDComesFromKeyOnEveryVenueCommand(t *testing.T) {
 	h.post("/v1/liquidations", secretVenue2, "k1", submitBody(nil))
 	h.post("/v1/liquidations/r1/cure", secretVenue2, "k2", `{}`)
 	h.post("/v1/liquidations/r1/cancel", secretVenue2, "k3", `{"reason":"venue_cancelled"}`)
-	if v := h.f.last("Submit").(app.SubmitLiquidation).VenueID; v != "venue-2" {
+	if v := as[app.SubmitLiquidation](h.f.last("Submit")).VenueID; v != "venue-2" {
 		t.Errorf("submit venue %q", v)
 	}
-	if v := h.f.last("Cure").(app.CureLiquidation).VenueID; v != "venue-2" {
+	if v := as[app.CureLiquidation](h.f.last("Cure")).VenueID; v != "venue-2" {
 		t.Errorf("cure venue %q", v)
 	}
-	if v := h.f.last("CancelLiq").(app.CancelLiquidation).VenueID; v != "venue-2" {
+	if v := as[app.CancelLiquidation](h.f.last("CancelLiq")).VenueID; v != "venue-2" {
 		t.Errorf("cancel venue %q", v)
 	}
 }
@@ -270,10 +270,10 @@ func stripRID(b []byte) []byte {
 func TestNFR_07_FindByPositionScopedToVenue(t *testing.T) {
 	h := newHarness(t)
 	h.get("/v1/liquidations?positionId=pos-9", secretVenue2)
-	arg := h.f.last("FindByPosition").(struct {
+	arg := as[struct {
 		V shared.VenueID
 		P shared.PositionID
-	})
+	}](h.f.last("FindByPosition"))
 	if arg.V != "venue-2" {
 		t.Fatalf("venue %q", arg.V)
 	}
@@ -284,8 +284,8 @@ func TestNFR_07_FindByPositionDropsViewsOfOtherVenues(t *testing.T) {
 	h.f.byPosition = func(v shared.VenueID, p shared.PositionID) ([]app.RequestView, error) {
 		return []app.RequestView{reqView("r-a", "venue-1"), reqView("r-b", "venue-2")}, nil
 	}
-	rs := h.get("/v1/liquidations?positionId=pos-9", secretVenue1).JSON()["requests"].([]any)
-	if len(rs) != 1 || rs[0].(map[string]any)["requestId"] != "r-a" {
+	rs := asArr(h.get("/v1/liquidations?positionId=pos-9", secretVenue1).JSON()["requests"])
+	if len(rs) != 1 || asObj(rs[0])["requestId"] != "r-a" {
 		t.Fatalf("defence in depth failed: %v", rs)
 	}
 }
@@ -295,9 +295,9 @@ func TestNFR_07_ReconciliationVenueForbiddenProviderSeesOwnBreaksOnly(t *testing
 	if r := h.get("/v1/reconciliation", secretVenue1); r.Status != 403 {
 		t.Fatalf("venue: %d", r.Status)
 	}
-	br := h.get("/v1/reconciliation", secretProv1).JSON()["breaks"].([]any)
+	br := asArr(h.get("/v1/reconciliation", secretProv1).JSON()["breaks"])
 	for _, b := range br {
-		if b.(map[string]any)["providerId"] != "prov-1" {
+		if asObj(b)["providerId"] != "prov-1" {
 			t.Fatalf("leaked break %v", b)
 		}
 	}
@@ -317,8 +317,9 @@ func TestNFR_07_SecretsNeverLoggedOrReturned(t *testing.T) {
 
 func TestNFR_07_ConstantTimeishAuthDoesNotAcceptPrefixes(t *testing.T) {
 	h := newHarness(t)
-	for _, k := range []string{secretProv1[:len(secretProv1)-1], secretProv1 + " ", " " + secretProv1} {
-		if r := h.get("/v1/escrow/prov-1/balance", k); r.Status != 401 {
+	// Raw header values via the handler: the Go client would trim the spaces.
+	for _, k := range []string{secretProv1[:len(secretProv1)-1], secretProv1 + " ", " " + secretProv1, secretProv1 + "\t", secretProv1 + "x"} {
+		if r := h.direct("GET", "/v1/escrow/prov-1/balance", "", map[string]string{"X-API-Key": k}); r.Status != 401 {
 			t.Errorf("key %q accepted: %d", k, r.Status)
 		}
 	}

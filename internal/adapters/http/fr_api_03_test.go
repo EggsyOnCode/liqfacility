@@ -47,7 +47,7 @@ func TestFR_API_03_MalformedIdempotencyKeyRejected(t *testing.T) {
 	long := strings.Repeat("k", 129)
 	for _, k := range []string{long, "has space", "new\nline", "tab\t", "ünïcode", "a,b"} {
 		h := newHarness(t)
-		r := h.do(req{Method: "POST", Path: "/v1/commitments", Key: secretProv1, Body: commitBody(nil), Header: map[string]string{"Idempotency-Key": k}})
+		r := h.direct("POST", "/v1/commitments", commitBody(nil), map[string]string{"X-API-Key": secretProv1, "Idempotency-Key": k})
 		if r.Status != 400 {
 			t.Errorf("key %q: status %d", k, r.Status)
 		}
@@ -185,8 +185,8 @@ func TestFR_API_03_CommandIdempotencyKeyIsNamespacedByPrincipal(t *testing.T) {
 	h.mu()
 	c := h.f.calls
 	h.unmu()
-	k1 := c[0].Arg.(app.SubmitLiquidation).IdempotencyKey
-	k2 := c[1].Arg.(app.SubmitLiquidation).IdempotencyKey
+	k1 := as[app.SubmitLiquidation](c[0].Arg).IdempotencyKey
+	k2 := as[app.SubmitLiquidation](c[1].Arg).IdempotencyKey
 	if k1 == k2 {
 		t.Fatalf("both venues passed %q to the service (cross-tenant replay, NFR-07)", k1)
 	}

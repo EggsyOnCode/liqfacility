@@ -228,10 +228,10 @@ func TestNFR_10_HTTPLatencyHistogramByRouteNotRawPath(t *testing.T) {
 	h.get("/v1/liquidations/req-3", "bad")
 	h.post("/v1/liquidations", secretVenue1, "k", submitBody(nil))
 	out := scrape(t, h)
-	re := regexp.MustCompile(`liq_http_request_duration_seconds_count\{[^}]*\} (\d+)`)
+	re := regexp.MustCompile(`liq_http_request_duration_seconds_count\{(?:[^{}]|\{[^{}]*\})*\} (\d+)`)
 	counts := map[string]string{}
 	for _, m := range re.FindAllStringSubmatch(out, -1) {
-		counts[m[0][:strings.Index(m[0], "}")+1]] = m[1]
+		counts[m[0][:strings.LastIndex(m[0], "} ")+1]] = m[1]
 	}
 	var sawGet200, sawGet401, sawPost bool
 	for k, v := range counts {

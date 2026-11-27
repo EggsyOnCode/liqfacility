@@ -68,7 +68,7 @@ func TestNFR_08_FieldLengthLimits(t *testing.T) {
 
 func TestNFR_08_ControlCharactersInStringsRejected(t *testing.T) {
 	h := newHarness(t)
-	for i, name := range []string{`"a\u0000b"`, `"a\nb"`, `"a‮b"`} {
+	for i, name := range []string{`"a\u0000b"`, `"a\nb"`, "\"a\u202eb\"", `"a\u202eb"`} {
 		r := h.post("/v1/providers", secretProv1, fmt.Sprintf("k%d", i), `{"displayName":`+name+`,"settlementAddress":"0xaa"}`)
 		if r.Status != 400 {
 			t.Errorf("%s: status %d", name, r.Status)
