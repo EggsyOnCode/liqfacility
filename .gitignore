@@ -4,3 +4,4 @@
 coverage.txt
 contracts/out/
 contracts/cache/
+.worktrees/

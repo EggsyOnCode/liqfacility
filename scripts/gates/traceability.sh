@@ -61,7 +61,7 @@ if [ -f "$ALLOWLIST" ]; then
 fi
 
 # Test names: Go test, benchmark and fuzz funcs; Forge test functions.
-go_names="$(grep -rhoE --include='*_test.go' --exclude-dir=.git --exclude-dir=.tools --exclude-dir=lib \
+go_names="$(grep -rhoE --include='*_test.go' --exclude-dir=.git --exclude-dir=.tools --exclude-dir=lib --exclude-dir=.worktrees \
   'func (Test|Benchmark|Fuzz)[A-Za-z0-9_]*' "$ROOT" 2>/dev/null | sed 's/^func //' || true)"
 forge_names=""
 if [ -d "$ROOT/contracts/test" ]; then
