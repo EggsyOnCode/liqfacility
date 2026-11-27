@@ -23,6 +23,9 @@ const (
 	StrategyC        Strategy = "C"
 	StrategyD        Strategy = "D"
 	StrategyE        Strategy = "E"
+	// StrategyDCoverage is D+coverage (FR-BL-13, D-108): the facility with the coverage gate. It is run by
+	// the report's grid, not by Run, and is not part of All().
+	StrategyDCoverage Strategy = "D+coverage"
 )
 
 // All returns A, A-partial, B, C, D, E in that order (D-96).
@@ -30,7 +33,13 @@ func All() []Strategy {
 	return []Strategy{StrategyA, StrategyAPartial, StrategyB, StrategyC, StrategyD, StrategyE}
 }
 
-// IsValid reports whether s is one of the five strategies.
+// AllGrid returns the seven strategies of the benchmark grid in report order: A, A-partial, B, C, E, D and D+coverage
+// (FR-BL-14).
+func AllGrid() []Strategy {
+	return []Strategy{StrategyA, StrategyAPartial, StrategyB, StrategyC, StrategyE, StrategyD, StrategyDCoverage}
+}
+
+// IsValid reports whether s is one of the strategies.
 func (s Strategy) IsValid() bool { return s.Label() != "" }
 
 // Label is the table label: "A frozen feed", "B blocked until open",
@@ -49,6 +58,8 @@ func (s Strategy) Label() string {
 		return "D facility"
 	case StrategyE:
 		return "E 24/7 continuous"
+	case StrategyDCoverage:
+		return "D+coverage gated facility"
 	}
 	return ""
 }

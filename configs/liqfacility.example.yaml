@@ -104,6 +104,10 @@ backtest:
   hedge_cost_sweep_bp: [0, 50, 150]          # D-94: hedging cost, bp of seized value
   lltv_sweep_bp: [6000, 7000, 7500, 8000, 8500]   # D-98
   lltv_sweep_spread_bp: 1000                 # D-98: the book spans LLTV-1000bp .. LLTV
+  lltv_boost_sweep_bp: [6000, 7000, 7500, 8000, 8500]   # FR-BL-14: lltvBoost of the benchmark grid
+  lltv_base_bp: 6000                         # FR-BL-13: lltvBase, fixed across the grid
+  capacity_sweep_bp: [500, 1000, 2500, 5000] # FR-BL-14: committed capacity, bp of the asset's total collateral
+  discount_sweep_bp: [200, 300, 500]         # FR-BL-14: provider discount
   ltv:                                       # D-36
     start_bp: 5000
     end_bp: 0                                # 0 = each market's maximum LTV

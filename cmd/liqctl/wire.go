@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/cli"
 	"github.com/EggsyOnCode/liqfacility/internal/backtest/report"
@@ -21,9 +22,30 @@ func (r backtestRunner) Backtest(ctx context.Context, path string, out io.Writer
 	return r.bt.Backtest(ctx, path, out)
 }
 
-// Bench runs the five-strategy benchmark from the testdata under the root and writes the Markdown report to out.
+// benchGridEnv selects the grid of `bench run`: "full" (default, the whole FR-BL-14 grid) or "reduced" (the fixture grid
+// the tests use to keep make ci fast).
+const benchGridEnv = "LIQCTL_BENCH_GRID"
+
+// benchGrid reads benchGridEnv; an unknown value is an error, never a silent fallback.
+func benchGrid() (report.Grid, error) {
+	switch v := os.Getenv(benchGridEnv); v {
+	case "", string(report.GridFull):
+		return report.GridFull, nil
+	case string(report.GridReduced):
+		return report.GridReduced, nil
+	default:
+		return "", fmt.Errorf("bench: %s must be %q or %q, got %q", benchGridEnv, report.GridFull, report.GridReduced, v)
+	}
+}
+
+// Bench runs the benchmark (the seven-strategy grid of FR-BL-14, or its reduced fixture with LIQCTL_BENCH_GRID=reduced)
+// from the testdata under the root and writes the Markdown report to out.
 func (r backtestRunner) Bench(ctx context.Context, out io.Writer) error {
-	res, err := report.Generate(ctx, r.root)
+	grid, err := benchGrid()
+	if err != nil {
+		return err
+	}
+	res, err := report.GenerateWith(ctx, r.root, report.Options{Grid: grid})
 	if err != nil {
 		return err
 	}

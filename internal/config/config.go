@@ -299,6 +299,17 @@ type Backtest struct {
 	// LLTVSweepSpreadBP is how far below each LLTV the position book starts:
 	// default 1000 (D-98).
 	LLTVSweepSpreadBP int `yaml:"lltv_sweep_spread_bp"`
+	// LLTVBoostSweepBP lists the lltvBoost values of the benchmark grid: default 6000,
+	// 7000, 7500, 8000, 8500 (FR-BL-14, D-108). The book of each is spread per
+	// LLTVSweepSpreadBP.
+	LLTVBoostSweepBP []int `yaml:"lltv_boost_sweep_bp"`
+	// LLTVBaseBP is lltvBase of the grid, fixed across it: default 6000 (FR-BL-13, FR-BL-14).
+	LLTVBaseBP int `yaml:"lltv_base_bp"`
+	// CapacitySweepBP lists the committed capacity levels as basis points of the
+	// asset's total collateral: default 500, 1000, 2500, 5000 (FR-BL-14).
+	CapacitySweepBP []int `yaml:"capacity_sweep_bp"`
+	// DiscountSweepBP lists the providers' discounts of the grid: default 200, 300, 500 (FR-BL-14).
+	DiscountSweepBP []int `yaml:"discount_sweep_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from
@@ -366,6 +377,10 @@ func Default() Config {
 			HedgeCostSweepBP:         []int{0, 50, 150},
 			LLTVSweepBP:              []int{6000, 7000, 7500, 8000, 8500},
 			LLTVSweepSpreadBP:        1000,
+			LLTVBoostSweepBP:         []int{6000, 7000, 7500, 8000, 8500},
+			LLTVBaseBP:               6000,
+			CapacitySweepBP:          []int{500, 1000, 2500, 5000},
+			DiscountSweepBP:          []int{200, 300, 500},
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

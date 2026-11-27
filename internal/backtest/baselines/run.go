@@ -25,7 +25,7 @@ const noBaselineInput = "no impact curve"
 // E without a Path is shared.ErrNotFound. Mechanics are documented per strategy
 // in the tests and in docs/decisions.md.
 func Run(s Strategy, in Input, cfg Config) (Outcome, error) {
-	if !s.IsValid() || s == StrategyD {
+	if !s.IsValid() || s == StrategyD || s == StrategyDCoverage {
 		return Outcome{}, invalid("strategy %q cannot be run by Run", s)
 	}
 	if err := cfg.Validate(); err != nil {
@@ -131,6 +131,12 @@ func RunFacility(ctx context.Context, in Input, cfg Config) (Outcome, error) {
 		return Outcome{}, err
 	}
 	return FacilityOutcome(res, cfg)
+}
+
+// RunFacilityResult replays the input's scenario through the production services and returns the raw result, for
+// callers (the benchmark grid) that derive several Outcomes from one run. A nil Scenario is shared.ErrInvalidValue.
+func RunFacilityResult(ctx context.Context, in Input) (*runner.Result, error) {
+	return runFacilityResult(ctx, in)
 }
 
 // runFacilityResult replays the input's scenario through the production services.
