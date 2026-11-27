@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/app/facility"
+	"github.com/EggsyOnCode/liqfacility/internal/app/kit"
 	"github.com/EggsyOnCode/liqfacility/internal/boot"
 	"github.com/EggsyOnCode/liqfacility/internal/config"
 	"github.com/EggsyOnCode/liqfacility/internal/ports"
@@ -30,6 +31,12 @@ func compose(cfg config.Config, clock ports.Clock) (*system, error) {
 		return nil, err
 	}
 	return &system{System: b, clock: clock}, nil
+}
+
+// composeObserved is compose with the coverage observer of FR-COV-12 (the Prometheus metrics) wired into the
+// scheduler; main uses it so the coverage series are fed. Stub: ignores obs until implemented.
+func composeObserved(cfg config.Config, clock ports.Clock, obs kit.CoverageObserver) (*system, error) {
+	return compose(cfg, clock)
 }
 
 // runTicker calls Scheduler.Tick with the clock's now every interval until ctx

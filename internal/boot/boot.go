@@ -21,6 +21,7 @@ import (
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/simledger"
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/simvenue"
 	"github.com/EggsyOnCode/liqfacility/internal/app/facility"
+	"github.com/EggsyOnCode/liqfacility/internal/app/kit"
 	"github.com/EggsyOnCode/liqfacility/internal/config"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/events"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -56,6 +57,8 @@ type Options struct {
 	// Anvil). Both must be set together; System.Ledger and System.Venue are then nil.
 	Settlement ports.Settlement
 	Venue      ports.VenueGateway
+	// CoverageObserver receives the coverage metrics events of the scheduler (FR-COV-12); nil means none.
+	CoverageObserver kit.CoverageObserver
 }
 
 // FacilityConfig maps the process configuration onto the application tunables.

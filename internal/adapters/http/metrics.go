@@ -101,3 +101,9 @@ func (m *Metrics) observeHTTP(method, route string, status int, d time.Duration)
 	}
 	m.httpLatency.WithLabelValues(safeMethod(method), route, strconv.Itoa(status)).Observe(d.Seconds())
 }
+
+// CoveragePublished sets liqfacility_coverage_bp{asset} to the last published value (FR-COV-12). Stub.
+func (m *Metrics) CoveragePublished(asset shared.AssetID, coverageBP int64) {}
+
+// CoverageSkipped adds one to liqfacility_coverage_skipped_total{asset,reason} (FR-COV-12). Stub.
+func (m *Metrics) CoverageSkipped(asset shared.AssetID, reason string) {}

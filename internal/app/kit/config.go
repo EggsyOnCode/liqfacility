@@ -54,6 +54,20 @@ type Config struct {
 	MaxConflictRetries int
 	// ReconciliationInterval is the interval of the reconciliation job (D-58).
 	ReconciliationInterval time.Duration
+	// CoverageStressDropBP is coverage.stress_drop_bp (FR-COV-02, FR-COV-11): in [1, 9999] when coverage is on.
+	CoverageStressDropBP int
+	// CoveragePublishInterval is coverage.publish_interval (FR-COV-05). The zero value switches coverage
+	// publication off (no trigger publishes); a negative value is invalid.
+	CoveragePublishInterval time.Duration
+	// CoverageValidUntilMargin is coverage.valid_until_margin (FR-COV-06): positive when coverage is on.
+	CoverageValidUntilMargin time.Duration
+	// CoverageVenues are the venues whose positions (VenueGateway.Positions) count toward every asset's stress
+	// sale, in the order given (FR-COV-01, D-107 e).
+	CoverageVenues []shared.VenueID
+	// LiquidationLTVBPByMarket maps a venue ID to the market's liquidation threshold in basis points (lltvBoost on
+	// RefVenue). When present it overrides PositionView.LiquidationThreshold for that venue's positions, and
+	// validation checks the market's discount cap against it (D-106).
+	LiquidationLTVBPByMarket map[string]int
 }
 
 // Deps are the driven ports the facility is built from.
@@ -78,6 +92,8 @@ type Deps struct {
 	IDs ports.IDGenerator
 	// Sequences issues the global request sequence.
 	Sequences ports.SequenceSource
+	// CoverageObserver receives coverage outcomes for metrics (FR-COV-12); optional.
+	CoverageObserver CoverageObserver
 }
 
 func invalid(format string, args ...any) error {
