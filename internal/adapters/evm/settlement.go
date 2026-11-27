@@ -97,6 +97,14 @@ func NewSettlement(cfg Config) (*Settlement, error) {
 		}
 		byVenue[m.Venue][m.Asset] = m
 	}
+	// A Morpho market settles through FacilityEscrow.settleFill with its MorphoClosedMarketAdapter as the venue: the same
+	// route as RefVenue, whose Market names the contract the escrow routes to (FR-MOR-05).
+	for _, mm := range cfg.MorphoMarkets {
+		if byVenue[mm.Venue] == nil {
+			byVenue[mm.Venue] = map[shared.AssetID]Market{}
+		}
+		byVenue[mm.Venue][mm.Asset] = Market{Venue: mm.Venue, Asset: mm.Asset, RefVenue: mm.Adapter}
+	}
 	for venue, markets := range byVenue {
 		s.routes[venue] = &refRoute{s: s, venue: venue, markets: markets}
 	}

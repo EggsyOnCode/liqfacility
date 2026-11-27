@@ -16,6 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/evm/bindings"
@@ -101,9 +102,22 @@ type Watcher struct {
 	addrs   []common.Address
 	topics  topicSet
 	decoder *bindings.RefVenueFilterer
+	morpho  []MorphoVenue
+	// adapters caches, per (Morpho market, caller), whether the caller of a Liquidate is the facility's own adapter.
+	adapters map[adapterKey]bool
 
 	mu sync.Mutex
 }
+
+// adapterKey names a caller of Liquidate on one Morpho market.
+type adapterKey struct {
+	market [32]byte
+	caller common.Address
+}
+
+// morphoLiquidateTopic is the ID of Morpho Blue's Liquidate(bytes32 indexed id, address indexed caller, address indexed
+// borrower, uint256 repaidAssets, uint256 repaidShares, uint256 seizedAssets, uint256 badDebtAssets, uint256 badDebtShares).
+var morphoLiquidateTopic = crypto.Keccak256Hash([]byte("Liquidate(bytes32,address,address,uint256,uint256,uint256,uint256,uint256)"))
 
 // topicSet holds the event IDs the watcher follows.
 type topicSet struct {
@@ -117,10 +131,10 @@ func (t topicSet) all() []common.Hash {
 // New validates the config and builds the watcher. A nil Client, Liquidation or Cursor, no venues, a duplicate contract
 // address or a blank venue ID is shared.ErrInvalidValue.
 func New(cfg Config) (*Watcher, error) {
-	if cfg.Client == nil || cfg.Liquidation == nil || cfg.Cursor == nil || len(cfg.Venues) == 0 {
+	if cfg.Client == nil || cfg.Liquidation == nil || cfg.Cursor == nil || len(cfg.Venues)+len(cfg.MorphoVenues) == 0 {
 		return nil, fmt.Errorf("%w: watcher needs a client, a liquidation service, a cursor and at least one venue", shared.ErrInvalidValue)
 	}
-	w := &Watcher{cfg: cfg, n: cfg.Confirmations, venues: map[common.Address]shared.VenueID{}}
+	w := &Watcher{cfg: cfg, n: cfg.Confirmations, venues: map[common.Address]shared.VenueID{}, adapters: map[adapterKey]bool{}}
 	if w.n == 0 {
 		w.n = DefaultConfirmations
 	}
@@ -134,6 +148,9 @@ func New(cfg Config) (*Watcher, error) {
 		w.venues[v.RefVenue] = v.ID
 		w.addrs = append(w.addrs, v.RefVenue)
 	}
+	if err := w.addMorpho(cfg.MorphoVenues); err != nil {
+		return nil, err
+	}
 	a, err := bindings.RefVenueMetaData.GetAbi()
 	if err != nil {
 		return nil, fmt.Errorf("watcher: RefVenue ABI: %w", err)
@@ -143,6 +160,27 @@ func New(cfg Config) (*Watcher, error) {
 		return nil, fmt.Errorf("watcher: RefVenue decoder: %w", err)
 	}
 	return w, nil
+}
+
+// addMorpho validates the Morpho venues: a venue ID is required and a (contract, market) pair is listed once.
+func (w *Watcher) addMorpho(venues []MorphoVenue) error {
+	type key struct {
+		morpho common.Address
+		market [32]byte
+	}
+	seen := map[key]bool{}
+	for _, v := range venues {
+		if !v.ID.IsValid() {
+			return fmt.Errorf("%w: blank venue ID for Morpho market %x", shared.ErrInvalidValue, v.MarketID)
+		}
+		k := key{v.Morpho, v.MarketID}
+		if seen[k] {
+			return fmt.Errorf("%w: Morpho market %x of %s is listed twice", shared.ErrInvalidValue, v.MarketID, v.Morpho)
+		}
+		seen[k] = true
+	}
+	w.morpho = append([]MorphoVenue(nil), venues...)
+	return nil
 }
 
 // event is one followed log with the venue it belongs to and the borrower it concerns.
@@ -232,6 +270,31 @@ func (w *Watcher) Run(ctx context.Context) error {
 
 // events reads and orders the followed logs of the block range.
 func (w *Watcher) events(ctx context.Context, from, to uint64) ([]event, error) {
+	out, err := w.refEvents(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	for _, mv := range w.morpho {
+		evs, err := w.morphoEvents(ctx, mv, from, to)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, evs...)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].log.BlockNumber != out[j].log.BlockNumber {
+			return out[i].log.BlockNumber < out[j].log.BlockNumber
+		}
+		return out[i].log.Index < out[j].log.Index
+	})
+	return out, nil
+}
+
+// refEvents reads the followed RefVenue logs of the block range.
+func (w *Watcher) refEvents(ctx context.Context, from, to uint64) ([]event, error) {
+	if len(w.addrs) == 0 {
+		return nil, nil
+	}
 	logs, err := w.cfg.Client.FilterLogs(ctx, ethereum.FilterQuery{
 		FromBlock: new(big.Int).SetUint64(from), ToBlock: new(big.Int).SetUint64(to),
 		Addresses: w.addrs, Topics: [][]common.Hash{w.topics.all()},
@@ -239,12 +302,6 @@ func (w *Watcher) events(ctx context.Context, from, to uint64) ([]event, error) 
 	if err != nil {
 		return nil, fmt.Errorf("watcher: logs %d-%d: %w", from, to, err)
 	}
-	sort.SliceStable(logs, func(i, j int) bool {
-		if logs[i].BlockNumber != logs[j].BlockNumber {
-			return logs[i].BlockNumber < logs[j].BlockNumber
-		}
-		return logs[i].Index < logs[j].Index
-	})
 	out := make([]event, 0, len(logs))
 	for _, l := range logs {
 		venue, ok := w.venues[l.Address]
@@ -254,6 +311,72 @@ func (w *Watcher) events(ctx context.Context, from, to uint64) ([]event, error) 
 		out = append(out, event{venue: venue, contract: l.Address, log: l, topic: l.Topics[0], borrower: common.BytesToAddress(l.Topics[1].Bytes())})
 	}
 	return out, nil
+}
+
+// morphoEvents reads the Liquidate events of one Morpho Blue market (indexed id equal to the market ID). Whoever called
+// Liquidate, the borrower (third topic) lost collateral to a liquidation the facility did not make, so each is reported
+// with the cancel topic of the RefVenue Liquidated event.
+func (w *Watcher) morphoEvents(ctx context.Context, mv MorphoVenue, from, to uint64) ([]event, error) {
+	logs, err := w.cfg.Client.FilterLogs(ctx, ethereum.FilterQuery{
+		FromBlock: new(big.Int).SetUint64(from), ToBlock: new(big.Int).SetUint64(to),
+		Addresses: []common.Address{mv.Morpho},
+		Topics:    [][]common.Hash{{morphoLiquidateTopic}, {common.Hash(mv.MarketID)}},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("watcher: Morpho logs %d-%d: %w", from, to, err)
+	}
+	out := make([]event, 0, len(logs))
+	for _, l := range logs {
+		if len(l.Topics) < 4 || l.Removed {
+			continue
+		}
+		own, err := w.isFacilityAdapter(ctx, mv, common.BytesToAddress(l.Topics[2].Bytes()))
+		if err != nil {
+			return nil, err
+		}
+		if own {
+			continue
+		}
+		out = append(out, event{venue: mv.ID, contract: l.Address, log: l, topic: w.topics.liquidated, borrower: common.BytesToAddress(l.Topics[3].Bytes())})
+	}
+	return out, nil
+}
+
+// isFacilityAdapter reports whether the caller of a Liquidate is a MorphoClosedMarketAdapter bound to this Morpho market.
+// A position the adapter liquidates is a facility fill (above the LLTV the adapter releases collateral through Morpho's
+// own liquidation), not a liquidation elsewhere. An account without code, or a contract that is not such an adapter,
+// answers false.
+func (w *Watcher) isFacilityAdapter(ctx context.Context, mv MorphoVenue, caller common.Address) (bool, error) {
+	key := adapterKey{mv.MarketID, caller}
+	if own, ok := w.adapters[key]; ok {
+		return own, nil
+	}
+	code, err := w.cfg.Client.CodeAt(ctx, caller, nil)
+	if err != nil {
+		return false, fmt.Errorf("watcher: code of %s: %w", caller, err)
+	}
+	own := false
+	if len(code) > 0 {
+		own = w.adapterOf(ctx, mv, caller)
+	}
+	w.adapters[key] = own
+	return own, nil
+}
+
+// adapterOf asks a contract for the Morpho Blue address and market ID of a MorphoClosedMarketAdapter; a revert or a
+// mismatch is false.
+func (w *Watcher) adapterOf(ctx context.Context, mv MorphoVenue, caller common.Address) bool {
+	c, err := bindings.NewMorphoClosedMarketAdapterCaller(caller, w.cfg.Client)
+	if err != nil {
+		return false
+	}
+	opts := &bind.CallOpts{Context: ctx}
+	morpho, err := c.Morpho(opts)
+	if err != nil || morpho != mv.Morpho {
+		return false
+	}
+	id, err := c.MarketId(opts)
+	return err == nil && id == mv.MarketID
 }
 
 type txPosition struct {

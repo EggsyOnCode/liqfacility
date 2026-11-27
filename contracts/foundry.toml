@@ -2,6 +2,7 @@
 src = "src"
 out = "out"
 libs = ["lib"]
+remappings = ["morpho-blue/=lib/morpho-blue/src/", "forge-std/=lib/forge-std/src/"]
 test = "test"
 script = "script"
 cache_path = "cache"

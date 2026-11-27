@@ -72,7 +72,7 @@ forge-fmt:
 	cd contracts && forge fmt --check
 
 forge-test:
-	cd contracts && forge test
+	scripts/fork/forge-test.sh
 
 # --ir-minimum is required: plain `forge coverage` fails with stack-too-deep in RefVenue.
 forge-cover:

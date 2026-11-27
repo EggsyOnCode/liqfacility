@@ -221,6 +221,13 @@ func validateConfig(cfg Config) error {
 		}
 		seen[k] = true
 	}
+	for _, m := range cfg.MorphoMarkets {
+		k := marketKey{m.Venue, m.Asset}
+		if !m.Venue.IsValid() || !m.Asset.IsValid() || seen[k] {
+			return fmt.Errorf("%w: Morpho market %s/%s is blank or listed twice", shared.ErrInvalidValue, m.Venue, m.Asset)
+		}
+		seen[k] = true
+	}
 	return nil
 }
 

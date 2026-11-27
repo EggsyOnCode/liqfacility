@@ -1,0 +1,14 @@
+{
+  "block": 41751727,
+  "dump": "base-41751727.json",
+  "headBlock": 41751733,
+  "headTimestamp": 1770292825,
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "stock": "0x1077c1328818181F9CAa0dE4762af4688280b2C1",
+  "oracle": "0xa53624562f66c5C061bb18E6C4521896a376d568",
+  "oracleOwner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "irm": "0x0000000000000000000000000000000000000000",
+  "lltv": "800000000000000000",
+  "marketId": "0x6f91e26c6f3c0e67163976f19f027f5bfc9cfce60e3784e302724f6f04c4f4b4"
+}
