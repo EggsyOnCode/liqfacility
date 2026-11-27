@@ -49,6 +49,8 @@ type Config struct {
 	ProviderKey func(settlementAddress string) (*ecdsa.PrivateKey, error)
 	// BeforeSend, when set, runs before every transaction is sent; the Anvil harness uses it to move block time to the clock.
 	BeforeSend func(ctx context.Context) error
+	// FromBlock is the first block event lookups scan (the deployment block of the facility contracts); zero scans from genesis.
+	FromBlock uint64
 	// ReceiptTimeout bounds the wait for a receipt; zero means 30 seconds. Every write waits for its receipt.
 	ReceiptTimeout time.Duration
 }

@@ -35,9 +35,9 @@ type System struct {
 	Store *memstore.Store
 	// Bus is the synchronous event bus; the facility's Handle is subscribed to it.
 	Bus *membus.Bus
-	// Ledger is the simulated settlement layer.
+	// Ledger is the simulated settlement layer; nil when Options replaced it.
 	Ledger *simledger.Ledger
-	// Venue is the simulated venue gateway.
+	// Venue is the simulated venue gateway; nil when Options replaced it.
 	Venue *simvenue.Venue
 	// Prices is the reference price feed.
 	Prices *staticfeed.Feed
@@ -52,6 +52,10 @@ type System struct {
 type Options struct {
 	// Halts is the halt feed; nil means nohalts.
 	Halts ports.HaltFeed
+	// Settlement and Venue replace the simulated settlement layer and venue gateway (milestone M8: the evm adapters on
+	// Anvil). Both must be set together; System.Ledger and System.Venue are then nil.
+	Settlement ports.Settlement
+	Venue      ports.VenueGateway
 }
 
 // FacilityConfig maps the process configuration onto the application tunables.
@@ -95,6 +99,16 @@ func assetUniverse(cfg config.Config) (universe, error) {
 	return out, nil
 }
 
+// simulated returns the in-memory settlement layer and venue (wrapped together) unless Options replaced them; the
+// concrete simulators are nil in that case.
+func simulated(clock ports.Clock, opts Options) (*simledger.Ledger, *simvenue.Venue, ports.Settlement, ports.VenueGateway) {
+	if opts.Settlement != nil {
+		return nil, nil, opts.Settlement, opts.Venue
+	}
+	ledger, venue := simledger.New(clock), simvenue.New(clock)
+	return ledger, venue, venue.WithSettlement(ledger), venue
+}
+
 // Compose wires config -> in-memory adapters -> services (NFR-11): the calendar
 // from cfg.Market.CalendarFile, the asset universe from cfg.Assets in ascending
 // asset order, memstore with membus, simledger wrapped by the simulated venue,
@@ -116,13 +130,15 @@ func Compose(cfg config.Config, clock ports.Clock, opts Options) (*System, error
 	if halts == nil {
 		halts = nohalts.New()
 	}
+	if (opts.Settlement == nil) != (opts.Venue == nil) {
+		return nil, fmt.Errorf("%w: Options.Settlement and Options.Venue are set together", shared.ErrInvalidValue)
+	}
 	bus := membus.New()
 	store := memstore.New(bus)
-	ledger := simledger.New(clock)
-	venue := simvenue.New(clock)
+	ledger, venue, settlement, gateway := simulated(clock, opts)
 	prices := staticfeed.New()
 	fac, err := facility.New(facility.Deps{
-		UoW: store, Settlement: venue.WithSettlement(ledger), Venue: venue, Prices: prices, Calendar: cal, Halts: halts,
+		UoW: store, Settlement: settlement, Venue: gateway, Prices: prices, Calendar: cal, Halts: halts,
 		Assets: assets, Clock: clock, IDs: idgen.New("id"), Sequences: idgen.NewSequenceSource(),
 	}, fcfg)
 	if err != nil {

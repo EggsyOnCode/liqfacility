@@ -106,7 +106,18 @@ func (d *driver) refreshFeeds(t time.Time) error {
 		if err := d.sys.Prices.Set(f.asset, obs); err != nil {
 			return err
 		}
-		d.sys.Ledger.SetOraclePrice(f.asset, p.price)
+		if err := d.setOracle(f.asset, p.price); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// setOracle moves the settlement layer's oracle price: the backend's when one replaces the in-memory ledger.
+func (d *driver) setOracle(asset shared.AssetID, p shared.Price) error {
+	if d.backend != nil {
+		return d.backend.SetOraclePrice(asset, p)
+	}
+	d.sys.Ledger.SetOraclePrice(asset, p)
 	return nil
 }

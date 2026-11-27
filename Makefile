@@ -23,7 +23,7 @@ STATICCHECK_VERSION   := 2025.1.1
 GREMLINS_VERSION      := v0.5.0
 ABIGEN_VERSION        := v1.15.11
 
-.PHONY: gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools
+.PHONY: gates-selftest trace-full ci fmt-check vet lint staticcheck test cover arch trace nofloat mutation mutation-ci forge-test forge-cover forge-fmt tools bindings
 
 ci: fmt-check vet lint staticcheck test cover arch trace nofloat gates-selftest forge-fmt forge-test
 
@@ -77,6 +77,10 @@ forge-test:
 # --ir-minimum is required: plain `forge coverage` fails with stack-too-deep in RefVenue.
 forge-cover:
 	cd contracts && forge coverage --ir-minimum --report summary
+
+# Regenerates internal/adapters/evm/bindings from the forge artifacts (abigen $(ABIGEN_VERSION)).
+bindings:
+	scripts/gen-bindings.sh
 
 tools:
 	GOBIN=$(CURDIR)/.tools/bin go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

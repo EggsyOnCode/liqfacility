@@ -1,6 +1,10 @@
 package scenario
 
 import (
+	"context"
+	"errors"
+	"time"
+
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
@@ -22,4 +26,21 @@ type Backend struct {
 	OpenPosition func(venue shared.VenueID, pos shared.PositionID, asset shared.AssetID, collateral shared.Quantity, debt shared.Money, lltv shared.BasisPoints) error
 	// SetOraclePrice moves the settlement layer's oracle price of the asset.
 	SetOraclePrice func(asset shared.AssetID, p shared.Price) error
+}
+
+// phaseTolerantVenue is the Backend's gateway as the scenario facility sees it. A scenario may list an asset that has no
+// position (and so no market and no token) on the backend; the in-memory venue accepts any phase, so the facility
+// publishes one for every listed asset. A backend that cannot place the asset answers shared.ErrNotFound; there is no
+// market to protect, so the driver drops that answer and the run stays comparable with the in-memory one
+// (PROVISIONAL D-L13-05).
+type phaseTolerantVenue struct {
+	ports.VenueGateway
+}
+
+// PublishPhase forwards to the backend and ignores shared.ErrNotFound.
+func (v phaseTolerantVenue) PublishPhase(ctx context.Context, asset shared.AssetID, phase shared.MarketPhase, validUntil time.Time) error {
+	if err := v.VenueGateway.PublishPhase(ctx, asset, phase, validUntil); err != nil && !errors.Is(err, shared.ErrNotFound) {
+		return err
+	}
+	return nil
 }
