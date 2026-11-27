@@ -34,3 +34,15 @@ Verdict: FAIL. Same cause as round 1: the lane depends on LC3 (RefVenue coverage
 
 ## Defects
 - None in the lane code or red tests. The red tests are correct but cannot go green until LC3 and LC4 merge into stage6/coverage; then re-run make ci and the fork suite (no lane change expected).
+
+---
+
+# Round 3 (verifier)
+
+Verdict: FAIL. Unchanged cause: stage6/coverage HEAD is still 32fd65a (LC3/LC4 not merged); lane HEAD 734300a is up to date with it.
+
+- git status --porcelain: clean at start.
+- make ci: FAIL. internal/adapters/evm: four TestFR_COV_10_* tests fail with "evm: PublishCoverage unimplemented" (freeze stub, LC4). Other packages pass.
+- Frozen surfaces and internal/domain/coverage vs stage6/coverage: no diff. The only "nolint" matches in the diff are the words in earlier rounds of this report, no code directive.
+- Fork/forge, trace, test_integrity and mutation results as in round 2 (no lane code change since). Not re-run beyond make ci.
+- Defects: none in lane code or red tests. Re-verify after LC3 and LC4 merge into stage6/coverage.
