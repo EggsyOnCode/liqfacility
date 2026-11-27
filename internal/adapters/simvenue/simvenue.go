@@ -3,13 +3,13 @@ package simvenue
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/big"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/EggsyOnCode/liqfacility/internal/domain/coverage"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
@@ -39,6 +39,7 @@ type Venue struct {
 	marks        map[posKey]time.Time // validUntil of the queue mark
 	phases       map[shared.AssetID]phaseEntry
 	publications []PhasePublication
+	coverages    []CoveragePublication
 	notified     []Notification
 }
 
@@ -156,12 +157,32 @@ func (v *Venue) PublishPhase(_ context.Context, asset shared.AssetID, phase shar
 	return nil
 }
 
-// errCoverageUnimplemented is returned by PublishCoverage until the coverage lane lands (stage 6 freeze).
-var errCoverageUnimplemented = errors.New("simvenue: PublishCoverage unimplemented")
+// CoveragePublication is one PublishCoverage call as recorded by the venue.
+type CoveragePublication struct {
+	Asset      shared.AssetID
+	CoverageBP int64
+	ValidUntil time.Time
+	// At is the clock's Now when the coverage was published.
+	At time.Time
+}
 
-// PublishCoverage implements ports.VenueGateway. Unimplemented at the stage 6 freeze.
-func (v *Venue) PublishCoverage(_ context.Context, _ shared.AssetID, _ int64, _ time.Time) error {
-	return errCoverageUnimplemented
+// PublishCoverage implements ports.VenueGateway: it records the publication (FR-COV-05).
+func (v *Venue) PublishCoverage(_ context.Context, asset shared.AssetID, coverageBP int64, validUntil time.Time) error {
+	if !asset.IsValid() || coverageBP < 0 || coverageBP > coverage.MaxBP || validUntil.IsZero() {
+		return fmt.Errorf("%w: coverage publication needs asset, coverage within [0, %d] and validUntil", shared.ErrInvalidValue, coverage.MaxBP)
+	}
+	now := v.clock.Now()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.coverages = append(v.coverages, CoveragePublication{Asset: asset, CoverageBP: coverageBP, ValidUntil: validUntil, At: now})
+	return nil
+}
+
+// CoveragePublications returns the PublishCoverage calls recorded so far, oldest first.
+func (v *Venue) CoveragePublications() []CoveragePublication {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]CoveragePublication(nil), v.coverages...)
 }
 
 // MarkQueued implements ports.VenueGateway.

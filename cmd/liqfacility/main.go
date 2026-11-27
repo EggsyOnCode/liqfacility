@@ -48,13 +48,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		cfg = loaded
 	}
-	sys, err := compose(cfg, systemclock.New())
+	metrics := httpadapter.NewMetrics()
+	sys, err := composeObserved(cfg, systemclock.New(), metrics)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	sys.Errs = stderr
-	metrics := httpadapter.NewMetrics()
 	feedMetrics(sys, metrics, configAssets(cfg))
 	api, err := httpadapter.New(httpadapter.Options{
 		Services:    httpadapter.Services{Capacity: sys.Facility.Capacity, Liquidation: sys.Facility.Liquidation, Auction: sys.Facility.Auction, Escrow: sys.Facility.Escrow},

@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -54,6 +55,20 @@ type Config struct {
 	MaxConflictRetries int
 	// ReconciliationInterval is the interval of the reconciliation job (D-58).
 	ReconciliationInterval time.Duration
+	// CoverageStressDropBP is coverage.stress_drop_bp (FR-COV-02, FR-COV-11): in [1, 9999] when coverage is on.
+	CoverageStressDropBP int
+	// CoveragePublishInterval is coverage.publish_interval (FR-COV-05). The zero value switches coverage
+	// publication off (no trigger publishes); a negative value is invalid.
+	CoveragePublishInterval time.Duration
+	// CoverageValidUntilMargin is coverage.valid_until_margin (FR-COV-06): positive when coverage is on.
+	CoverageValidUntilMargin time.Duration
+	// CoverageVenues are the venues whose positions (VenueGateway.Positions) count toward every asset's stress
+	// sale, in the order given (FR-COV-01, D-107 e).
+	CoverageVenues []shared.VenueID
+	// LiquidationLTVBPByMarket maps a venue ID to the market's liquidation threshold in basis points (lltvBoost on
+	// RefVenue). When present it overrides PositionView.LiquidationThreshold for that venue's positions, and
+	// validation checks the market's discount cap against it (D-106).
+	LiquidationLTVBPByMarket map[string]int
 }
 
 // Deps are the driven ports the facility is built from.
@@ -78,6 +93,8 @@ type Deps struct {
 	IDs ports.IDGenerator
 	// Sequences issues the global request sequence.
 	Sequences ports.SequenceSource
+	// CoverageObserver receives coverage outcomes for metrics (FR-COV-12); optional.
+	CoverageObserver CoverageObserver
 }
 
 func invalid(format string, args ...any) error {
@@ -111,6 +128,45 @@ func (c Config) Validate() error {
 		return invalid("basis point settings must not be negative")
 	case c.ShortfallTiebreak && c.EligibilitySlot <= 0:
 		return invalid("the shortfall tiebreak needs a positive eligibility slot")
+	}
+	if err := c.validateCoverage(); err != nil {
+		return err
+	}
+	return c.validateCaps()
+}
+
+// validateCoverage checks the coverage tunables (FR-COV-11); a zero publish interval switches coverage off and
+// the other keys are then not looked at.
+func (c Config) validateCoverage() error {
+	switch {
+	case c.CoveragePublishInterval < 0:
+		return invalid("coverage publish interval must not be negative")
+	case c.CoveragePublishInterval == 0:
+		return nil
+	case c.CoverageStressDropBP < 1 || c.CoverageStressDropBP > 9999:
+		return invalid("coverage stress drop %d bp is outside [1, 9999]", c.CoverageStressDropBP)
+	case c.CoverageValidUntilMargin <= 0:
+		return invalid("coverage valid-until margin must be positive")
+	}
+	return nil
+}
+
+// validateCaps applies D-106 to every market whose liquidation threshold is configured: its discount cap d must
+// leave the restore target T = LLTV - buffer below 1 - d, that is d < 10000 - T.
+func (c Config) validateCaps() error {
+	markets := make([]string, 0, len(c.LiquidationLTVBPByMarket))
+	for m := range c.LiquidationLTVBPByMarket {
+		markets = append(markets, m)
+	}
+	sort.Strings(markets)
+	for _, m := range markets {
+		limit := c.DefaultDiscountCapBP
+		if v, ok := c.DiscountCapBPByMarket[m]; ok {
+			limit = v
+		}
+		if bound := 10000 - (c.LiquidationLTVBPByMarket[m] - c.TargetBufferBP); limit >= bound {
+			return invalid("market %s: the discount cap %d bp must be below %d bp (10000 - (LLTV - target buffer), D-106)", m, limit, bound)
+		}
 	}
 	return nil
 }
