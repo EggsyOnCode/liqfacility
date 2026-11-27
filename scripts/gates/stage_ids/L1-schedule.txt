@@ -1,0 +1,7 @@
+# Requirement IDs owned by lane L1-schedule (M1 market schedule).
+FR-MKT-01
+FR-MKT-02
+FR-MKT-03
+FR-MKT-04
+FR-MKT-05
+FR-MKT-06
