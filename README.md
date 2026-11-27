@@ -37,6 +37,42 @@ floor, a fill ID settles at most once, and phases and queue marks expire at thei
 A compromised operator cannot withdraw providers' funds to itself. A multisig or governance
 operator replaces the single key before production.
 
+## Morpho
+
+`MorphoClosedMarketAdapter` fills liquidations on one Morpho Blue market from committed capacity
+while the reference market is closed. A borrower opts in with Morpho's own `setAuthorization`
+(the mechanism Morpho's pre-liquidation contracts use) and revokes it there at any time. The
+adapter acts only for authorized borrowers, only while `PhaseOracle` says `Closed` or `Reopening`,
+only at or above a configured trigger LTV below the LLTV, with a discount of at most 1 minus the
+LLTV (D-27), and a fill must leave the position no less healthy (FR-MOR-03). Fill IDs settle once
+(D-23) and the USDC repaid never exceeds the remaining debt (D-28).
+
+What the adapter cannot do (FR-MOR-04, covered by `contracts/test/fork/MorphoAdapter.t.sol`):
+
+- Above the LLTV, Morpho's standard liquidation stays open to anyone, at any time, whatever the
+  phase or the authorization. The adapter does not and cannot block it.
+- The adapter cannot block withdrawals, borrows or supplier withdrawals. Morpho has no queue mark,
+  so the queue is soft: `MarkQueued` and `ClearQueued` are no-ops on a Morpho venue.
+- A position liquidated or repaid elsewhere is detected by the evm watcher, which follows the
+  market's `Liquidate` events and cancels the live request with `LiquidatedElsewhere` after N
+  confirmations (D-26). Morpho liquidates it first and the facility loses the race; a later fill
+  of that position reverts with `InsufficientCollateral`.
+- Morpho checks health after every collateral withdrawal. A fill that repays part of the debt of a
+  position that is already above the LLTV can only release collateral through Morpho's own
+  liquidation, so its discount is bounded by Morpho's liquidation incentive (6 percent at an LLTV of
+  0.8), not by the cap (PROVISIONAL D-L14-03). A fill that repays the whole debt has no such bound.
+
+The adapter has a single-operator trust assumption like the rest of the MVP: only the configured
+`FacilityEscrow` calls it, and that escrow is instructed by one operator key.
+
+Fork tests (D-29, D-31). `scripts/fork/setup.sh` is the only script that uses the network: it forks
+Base at a pinned block with `anvil --fork-url https://mainnet.base.org --fork-block-number`, creates a
+market on the real Morpho Blue deployment (MockStockToken collateral, real Base USDC, an LLTV of 0.80
+and the zero IRM enabled by impersonating Morpho's owner, the `ReplayPriceOracle`), and dumps the state
+to `testdata/fork/base-<block>.json` next to `manifest.json`. Both are committed. Go and forge tests
+load the dump with `anvil --load-state` and make no network call (FR-MOR-06): `make forge-test` runs
+`scripts/fork/forge-test.sh`, the Go tests start anvil themselves, and a missing anvil fails them.
+
 ## Running the checks
 
 Prerequisites: Go 1.24.6 via gvm (`~/.gvm/gos/go1.24.6`), Foundry in `~/.foundry/bin`

@@ -43,6 +43,8 @@ type gwMarket struct {
 	// next is the first block not yet scanned for borrowers; borrowers are the accounts that supplied collateral.
 	next      uint64
 	borrowers map[common.Address]struct{}
+	// mor is set for a Morpho Blue market (then rv is nil): reads go to Morpho and the queue is soft.
+	mor *morphoMarket
 }
 
 // VenueGateway is the evm ports.VenueGateway: PhaseOracle publication, RefVenue queue marks and position reads.
@@ -96,6 +98,14 @@ func NewVenueGateway(cfg Config) (*VenueGateway, error) {
 		gm := &gwMarket{Market: m, rv: rv, next: cfg.FromBlock, borrowers: map[common.Address]struct{}{}}
 		g.markets = append(g.markets, gm)
 		g.byVenue[m.Venue] = append(g.byVenue[m.Venue], gm)
+	}
+	for _, mm := range cfg.MorphoMarkets {
+		gm, err := newMorphoGwMarket(context.Background(), cfg, mm)
+		if err != nil {
+			return nil, err
+		}
+		g.markets = append(g.markets, gm)
+		g.byVenue[mm.Venue] = append(g.byVenue[mm.Venue], gm)
 	}
 	return g, nil
 }
@@ -193,6 +203,9 @@ func (g *VenueGateway) MarkQueued(ctx context.Context, venue shared.VenueID, pos
 			continue
 		}
 		held = true
+		if m.mor != nil { // Morpho has no queue mark: the queue is soft (FR-MOR-04)
+			continue
+		}
 		data, err := g.abis.venue.Pack("markQueued", id, until)
 		if err != nil {
 			return fmt.Errorf("evm: packing markQueued: %w", err)
@@ -215,6 +228,9 @@ func (g *VenueGateway) ClearQueued(ctx context.Context, venue shared.VenueID, po
 	}
 	id := PositionBytes32(pos)
 	for _, m := range ms {
+		if m.mor != nil {
+			continue
+		}
 		until, err := m.rv.QueuedUntil(&bind.CallOpts{Context: ctx}, id)
 		if err != nil {
 			return fmt.Errorf("evm: queuedUntil: %w", err)
@@ -235,6 +251,9 @@ func (g *VenueGateway) ClearQueued(ctx context.Context, venue shared.VenueID, po
 
 // read returns the view of a position on one market; ok is false when it holds neither collateral nor debt.
 func (g *VenueGateway) read(ctx context.Context, m *gwMarket, pos shared.PositionID) (ports.PositionView, bool, error) {
+	if m.mor != nil {
+		return g.readMorpho(ctx, m, pos)
+	}
 	opts := &bind.CallOpts{Context: ctx}
 	raw, err := m.rv.Position(opts, BorrowerAddress(pos))
 	if err != nil {
@@ -271,10 +290,7 @@ func (g *VenueGateway) debtOf(ctx context.Context, m *gwMarket, shares *big.Int)
 	if err != nil {
 		return shared.Money{}, fmt.Errorf("evm: totalBorrow: %w", err)
 	}
-	num := new(big.Int).Mul(shares, new(big.Int).Add(assets, virtualAssets))
-	den := new(big.Int).Add(totalShares, virtualShares)
-	up := new(big.Int).Add(num, new(big.Int).Sub(den, big.NewInt(1)))
-	return MoneyFromUSDC(up.Div(up, den))
+	return debtOfShares(shares, assets, totalShares)
 }
 
 // threshold reads the market's LLTV (WAD) once and converts it to basis points.
@@ -371,6 +387,9 @@ func (g *VenueGateway) candidates(ctx context.Context, m *gwMarket) ([]shared.Po
 
 // scan reads the CollateralSupplied events since the last scan of the market.
 func (g *VenueGateway) scan(ctx context.Context, m *gwMarket) error {
+	if m.mor != nil {
+		return g.scanMorpho(ctx, m)
+	}
 	head, err := g.cfg.Client.BlockNumber(ctx)
 	if err != nil {
 		return fmt.Errorf("evm: head block: %w", err)

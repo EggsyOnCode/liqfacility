@@ -6,7 +6,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/internal/adapters/evm/bindings"
-contracts=(FacilityEscrow RefVenue PhaseOracle MockUSDC)
+contracts=(FacilityEscrow RefVenue PhaseOracle MockUSDC MorphoClosedMarketAdapter)
 
 for tool in forge jq abigen; do
   command -v "$tool" >/dev/null 2>&1 || { echo "gen-bindings: $tool not found on PATH (make bindings sets it up)" >&2; exit 1; }

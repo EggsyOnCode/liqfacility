@@ -5,14 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/evm/evmtest"
 	"github.com/EggsyOnCode/liqfacility/internal/adapters/evm/watcher"
 	"github.com/EggsyOnCode/liqfacility/internal/app"
+	"github.com/EggsyOnCode/liqfacility/internal/domain/events"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
+	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
 
 var (
@@ -243,3 +248,12 @@ func (r *rig) mineTo(t *testing.T, block uint64) {
 		r.chain.Mine(t, int(block-h))
 	}
 }
+
+// commitRef is the lock reference of a commitment.
+func commitRef(id string) ports.LockRef {
+	return ports.LockRef{Purpose: events.LockPurposeCommitment, ID: id}
+}
+
+func isInvalid(err error) bool { return errors.Is(err, shared.ErrInvalidValue) }
+
+func lower(a common.Address) string { return strings.ToLower(a.Hex()) }
