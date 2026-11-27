@@ -8,10 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/EggsyOnCode/liqfacility/internal/adapters/cli"
 )
 
 const root = "../.."
@@ -32,10 +31,18 @@ func TestFR_BT_01_NewRunnerBacktestRunsTheScenario(t *testing.T) {
 	}
 }
 
-// D-33 and M10: the benchmark runner is still not wired.
-func TestFR_BT_01_NewRunnerBenchIsNotWired(t *testing.T) {
-	if err := newRunner(root).Bench(context.Background(), &bytes.Buffer{}); !errors.Is(err, cli.ErrNotWired) {
-		t.Fatalf("Bench error = %v, want cli.ErrNotWired", err)
+// FR-BL-06: the benchmark runner renders the committed report.
+func TestFR_BL_06_NewRunnerBenchWritesTheReport(t *testing.T) {
+	var out bytes.Buffer
+	if err := newRunner(root).Bench(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(root, "docs", "benchmark", "report.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out.Bytes(), want) {
+		t.Fatal("Bench output differs from docs/benchmark/report.md")
 	}
 }
 
@@ -103,11 +110,6 @@ func TestFR_BT_01_LiqctlBacktestRunErrors(t *testing.T) {
 	if !errors.As(err, &ee) || ee.ExitCode() != 1 || !strings.Contains(string(stderr), "no_such_scenario") {
 		t.Fatalf("err %v stderr %s, want exit 1 naming the file", err, stderr)
 	}
-	// bench stays unwired.
-	_, stderr, err = runLiqctl(t, bin, "bench", "run")
-	if !errors.As(err, &ee) || !strings.Contains(string(stderr), "not yet wired") {
-		t.Fatalf("bench: err %v stderr %s", err, stderr)
-	}
 }
 
 // FR-BT-04: `make backtest-determinism` runs liqctl backtest run twice on a scenario and cmps the outputs.
@@ -131,5 +133,57 @@ func TestFR_BT_04_MakefileDeterminismTarget(t *testing.T) {
 	}
 	if !strings.Contains(string(mk), "backtest-determinism") || !strings.Contains(string(mk), ".PHONY") {
 		t.Error("target should be declared .PHONY")
+	}
+}
+
+// FR-BL-06 and FR-BL-07: the real binary runs the benchmark, twice with identical bytes, to stdout and with -o dir.
+func TestFR_BL_07_LiqctlBenchRunIsByteIdentical(t *testing.T) {
+	bin := buildLiqctl(t)
+	a, errA, err := runLiqctl(t, bin, "bench", "run")
+	if err != nil {
+		t.Fatalf("run 1: %v\n%s", err, errA)
+	}
+	if strings.Contains(string(errA), "not yet wired") {
+		t.Fatalf("bench run still not wired: %s", errA)
+	}
+	b, _, err := runLiqctl(t, bin, "bench", "run")
+	if err != nil || len(a) == 0 || !bytes.Equal(a, b) {
+		t.Fatalf("two runs differ or failed: %v (%d and %d bytes)", err, len(a), len(b))
+	}
+	if !strings.Contains(string(a), "perp-reconstructed reference") {
+		t.Error("report lacks the perp-reconstructed reference wording")
+	}
+	dir := filepath.Join(t.TempDir(), "bench")
+	stdout, stderr, err := runLiqctl(t, bin, "bench", "run", "-o", dir)
+	if err != nil || len(stdout) != 0 {
+		t.Fatalf("-o run: %v stdout %q stderr %s", err, stdout, stderr)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "report.md"))
+	if err != nil || !bytes.Equal(got, a) {
+		t.Fatalf("-o report.md differs from stdout output (%v, %d vs %d bytes)", err, len(got), len(a))
+	}
+}
+
+// FR-BL-06: `make bench` is a declared, phony target that runs `liqctl bench run -o docs/benchmark`.
+func TestFR_BL_06_MakefileBenchTarget(t *testing.T) {
+	mk, err := os.ReadFile(filepath.Join(root, "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mk), "\nbench:") {
+		t.Fatal("Makefile has no bench target")
+	}
+	cmd := exec.Command("make", "-n", "bench")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make -n bench: %v\n%s", err, out)
+	}
+	if s := string(out); !strings.Contains(s, "bench run") || !strings.Contains(s, "docs/benchmark") {
+		t.Fatalf("target must run `bench run -o docs/benchmark`; make -n printed:\n%s", s)
+	}
+	phony := regexp.MustCompile(`(?m)^\.PHONY:.*\bbench\b`)
+	if !phony.MatchString(string(mk)) {
+		t.Error("bench must be declared .PHONY")
 	}
 }

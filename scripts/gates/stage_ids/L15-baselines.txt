@@ -1,0 +1,14 @@
+# Requirement IDs owned by lane L15-baselines (Milestone M10: baselines A, B, C, E, strategy D, and the comparison benchmark report).
+# FR-BL-05 (the empirical impact model) is owned by L7-impact; FR-BT-03 is completed here with baselines A to C and E.
+# NFR-01 and NFR-13 are meta requirements owned by this lane: TestNFR_01_ and TestNFR_13_ in internal/archtest.
+FR-BL-01
+FR-BL-02
+FR-BL-03
+FR-BL-04
+FR-BL-06
+FR-BL-07
+FR-BL-08
+FR-BL-09
+FR-BT-03
+NFR-01
+NFR-13
