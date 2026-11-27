@@ -1,0 +1,3 @@
+# Requirement IDs owned by lane LC3-coverage-contracts (PhaseOracle coverage storage, RefVenue two-threshold gate).
+FR-COV-07
+FR-COV-08
