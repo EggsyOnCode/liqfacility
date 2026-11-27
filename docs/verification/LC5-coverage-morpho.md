@@ -46,3 +46,11 @@ Verdict: FAIL. Unchanged cause: stage6/coverage HEAD is still 32fd65a (LC3/LC4 n
 - Frozen surfaces and internal/domain/coverage vs stage6/coverage: no diff. The only "nolint" matches in the diff are the words in earlier rounds of this report, no code directive.
 - Fork/forge, trace, test_integrity and mutation results as in round 2 (no lane code change since). Not re-run beyond make ci.
 - Defects: none in lane code or red tests. Re-verify after LC3 and LC4 merge into stage6/coverage.
+
+# Verification: LC5-coverage-morpho (orchestrator re-check after LC4 merged) - PASS
+
+Rounds 1-3 failed only because the four `TestFR_COV_10_*` evm tests needed LC4's `PublishCoverage`, which the stage started in parallel by mistake (orchestrator ordering error). After merging stage6/coverage (LC1-LC4 merged) into the lane:
+- `forge fmt --check` failed on the lane's own MorphoCoverage.t.sol; fixed by a whitespace-only `red-fix:` commit (removed and added text identical ignoring whitespace; no assertion changed).
+- `make ci`: exit 0, 0 `--- SKIP`; the FR-COV-10, D-106 and D-93 tests pass.
+- `STAGE=LC5-coverage-morpho make trace`: 1 of 1 IDs covered.
+- Frozen surfaces and internal/domain/coverage: no diff vs stage6/coverage; no nolint directive added.
