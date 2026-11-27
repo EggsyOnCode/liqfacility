@@ -67,6 +67,7 @@ git init -q . && git config user.email t@example.com && git config user.name t
 echo 'package x' >x.go
 echo 'package x' >x_test.go
 mkdir -p contracts/test && echo 't' >contracts/test/A.t.sol
+mkdir -p internal/ports/porttest && echo 'package porttest' >internal/ports/porttest/suite.go
 git add -A && git commit -q -m red && RED="$(git rev-parse HEAD)"
 echo 'package x // impl' >x.go
 git commit -q -am impl && GREEN="$(git rev-parse HEAD)"
@@ -78,6 +79,10 @@ git checkout -q "$GREEN" -- . && git commit -q -m back
 echo 'edited' >contracts/test/A.t.sol
 git commit -q -am edit-sol && T2="$(git rev-parse HEAD)"
 expect 1 "fails when a contracts/test file changes" "$HERE/test_integrity.sh" "$RED" "$T2"
+echo 'package porttest // edited' >internal/ports/porttest/suite.go
+git commit -q -am edit-porttest && T4="$(git rev-parse HEAD)"
+expect 1 "fails when a porttest suite file changes" "$HERE/test_integrity.sh" "$RED" "$T4"
+git checkout -q "$GREEN" -- . && git commit -q -m back2
 git rm -q x_test.go && git commit -q -m rm-test && T3="$(git rev-parse HEAD)"
 expect 1 "fails when a test file is deleted" "$HERE/test_integrity.sh" "$RED" "$T3"
 expect 2 "usage error without arguments" "$HERE/test_integrity.sh" || true
