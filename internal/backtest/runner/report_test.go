@@ -64,8 +64,12 @@ func keysSorted(t *testing.T, raw []byte) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				keys = append(keys, k.(string))
-				walk(path + "." + k.(string))
+				ks, ok := k.(string)
+				if !ok {
+					t.Fatalf("%s: object key token is %T, want string", path, k)
+				}
+				keys = append(keys, ks)
+				walk(path + "." + ks)
 			}
 			if _, err := dec.Token(); err != nil {
 				t.Fatal(err)
@@ -126,7 +130,7 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 	if got, want := keysOf(doc), []string{"end", "event_counts", "metrics", "scenario", "start", "ticks"}; !equalStrings(got, want) {
 		t.Fatalf("top-level keys %v, want %v", got, want)
 	}
-	metrics := doc["metrics"].(map[string]any)
+	metrics := asMap(t, doc["metrics"])
 	wantKeys := []string{"auctions", "avg_discount_bp", "bad_debt", "fill_count", "fill_notional", "fill_volume", "highest_ltv_zero_bad_debt_bp", "peak_queue"}
 	if got := keysOf(metrics); !equalStrings(got, wantKeys) {
 		t.Fatalf("metrics keys %v, want %v", got, wantKeys)
@@ -134,7 +138,7 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 	if doc["scenario"] != "unit" || doc["start"] != "2026-02-06T15:00:00Z" || doc["end"] != "2026-02-09T15:00:00Z" || doc["ticks"] != float64(4321) {
 		t.Errorf("header %v %v %v %v", doc["scenario"], doc["start"], doc["end"], doc["ticks"])
 	}
-	counts := doc["event_counts"].(map[string]any)
+	counts := asMap(t, doc["event_counts"])
 	if counts["CommitmentPosted"] != float64(2) || counts["AuctionOpened"] != float64(1) || len(counts) != 2 {
 		t.Errorf("event_counts %v", counts)
 	}
@@ -142,14 +146,14 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 		metrics["fill_count"] != float64(7) || metrics["avg_discount_bp"] != float64(475) || metrics["highest_ltv_zero_bad_debt_bp"] != float64(6250) {
 		t.Errorf("metrics %v", metrics)
 	}
-	if pq := metrics["peak_queue"].(map[string]any); len(pq) != 12 || pq["ZZZx"] == nil {
+	if pq := asMap(t, metrics["peak_queue"]); len(pq) != 12 || pq["ZZZx"] == nil {
 		t.Errorf("peak_queue %v", pq)
 	}
-	auctions := metrics["auctions"].([]any)
+	auctions := asSlice(t, metrics["auctions"])
 	if len(auctions) != 2 {
 		t.Fatalf("auctions %v", auctions)
 	}
-	a0 := auctions[0].(map[string]any)
+	a0 := asMap(t, auctions[0])
 	wantAuction := []string{"asset", "cleared_at", "clearing_price", "executed_quantity", "opened_at", "orders", "outcome", "reference_price"}
 	if got := keysOf(a0); !equalStrings(got, wantAuction) {
 		t.Errorf("auction keys %v, want %v", got, wantAuction)
@@ -157,7 +161,7 @@ func TestFR_BT_04_JSONIsCanonical(t *testing.T) {
 	if a0["asset"] != "TSLAx" || a0["opened_at"] != "2026-02-06T16:00:00Z" || a0["cleared_at"] != "2026-02-06T17:00:00Z" || a0["clearing_price"] != "75.000000" || a0["orders"] != float64(2) {
 		t.Errorf("auction %v", a0)
 	}
-	if a1 := auctions[1].(map[string]any); a1["outcome"] != "no_bids" || a1["clearing_price"] != "" {
+	if a1 := asMap(t, auctions[1]); a1["outcome"] != "no_bids" || a1["clearing_price"] != "" {
 		t.Errorf("auction %v", a1)
 	}
 }
@@ -253,7 +257,7 @@ func TestFR_BT_04_EmptyResultRenders(t *testing.T) {
 	if err := json.Unmarshal(j, &doc); err != nil {
 		t.Fatal(err)
 	}
-	m := doc["metrics"].(map[string]any)
+	m := asMap(t, doc["metrics"])
 	if a, ok := m["auctions"].([]any); !ok || len(a) != 0 {
 		t.Errorf("auctions = %v, want an empty array (not null)", m["auctions"])
 	}
@@ -275,4 +279,22 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func asMap(t *testing.T, v any) map[string]any {
+	t.Helper()
+	m, ok := v.(map[string]any)
+	if !ok {
+		t.Fatalf("value is %T, want a JSON object", v)
+	}
+	return m
+}
+
+func asSlice(t *testing.T, v any) []any {
+	t.Helper()
+	a, ok := v.([]any)
+	if !ok {
+		t.Fatalf("value is %T, want a JSON array", v)
+	}
+	return a
 }

@@ -53,10 +53,10 @@ func TestFR_BT_02_CommittedRealScenariosAreBuilderOutput(t *testing.T) {
 			built := btBuild(t, rs.symbol, rs.fri)
 			loaded := btLoad(t, btRealPath(name))
 			built.Path, loaded.Path = "", ""
-			built.Description, loaded.Description = "", ""
 			if built.Name != name || loaded.Description == "" {
 				t.Errorf("name %q (want %q), committed description %q", built.Name, name, loaded.Description)
 			}
+			built.Description, loaded.Description = "", ""
 			if !reflect.DeepEqual(built, loaded) {
 				t.Fatalf("builder output differs from testdata/scenarios/real/%s.yaml\nbuilt:  %s\nloaded: %s", name, summary(built), summary(loaded))
 			}
