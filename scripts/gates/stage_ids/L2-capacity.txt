@@ -1,0 +1,14 @@
+# Requirement IDs owned by lane L2-capacity (M2 Capacity context, domain parts).
+# FR-COM-01 (provider registration) and FR-COM-10 (fee ledger) belong to the escrow lane.
+FR-COM-02
+FR-COM-03
+FR-COM-04
+FR-COM-05
+FR-COM-06
+FR-COM-07
+FR-COM-08
+FR-COM-09
+NFR-09
+I1
+I2
+I4
