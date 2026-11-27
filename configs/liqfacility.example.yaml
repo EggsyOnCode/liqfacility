@@ -1,0 +1,98 @@
+# Example configuration for liqfacility and liqctl (NFR-11, D-04).
+# Every tunable is listed with its default. Unknown keys are an error.
+# Durations use Go syntax (15m, 60s, 72h). Fractions are integer basis points
+# (bp, 1 bp = 0.01%) or permille; there are no floating-point values.
+
+# D-52, D-66: the asset universe the facility serves. Empty serves no asset.
+# assets:
+#   - symbol: NVDAx
+#     chain: base
+#     address: "0x..."
+
+market:
+  timezone: America/New_York
+  calendar_file: testdata/calendars/nyse.yaml
+  reopening_auction_duration: 15m   # D-07: length of the Reopening phase
+
+capacity:
+  reservation_ttl: 15m              # FR-COM-07
+  max_window: 72h                   # FR-COM-02
+  lead_time: 1h                     # FR-COM-02
+  min_discount_bp: 1                # FR-COM-02
+  max_discount_bp: 5000             # FR-COM-02
+  stress_margin_bp: 2000            # I3, D-16: stress price = latest x (1 + 20%)
+  stress_margin_bp_by_asset: {}     # per-asset override, e.g. { TSLA: 3000 }
+
+pricing:
+  staleness_limit: 60s              # FR-LIQ-05
+
+liquidation:
+  eligibility_slot: 60s             # I5 queue ordering slot
+  default_discount_cap_bp: 5000     # D-27
+  discount_cap_bp_by_market: {}     # D-27; a Morpho cap is at most 1 - LLTV
+  underwater_ltv_bp: 10000          # D-27: LTV at or above this is underwater
+
+auction:
+  duration: 15m                     # FR-AUC-02; must equal the Reopening phase length
+  indicative_interval: 30s          # FR-AUC-02
+  shortfall_tiebreak: false         # feature flag
+
+settlement:
+  max_retries: 3                    # D-23: N failed retries before requeue at head
+  retry_backoff: 2s
+
+phase_oracle:
+  valid_until_margin: 5m            # D-25
+
+evm:
+  chain_id: 8453                    # Base
+  confirmations: 10                 # D-26
+  poll_interval: 2s
+  # D-64: address tables for the evm adapter. Private keys are never written
+  # here; *_key_env names the environment variable that holds each key.
+  # escrow_address: "0x..."
+  # stablecoin_address: "0x..."
+  # phase_oracle_address: "0x..."          # one PhaseOracle shared by all venues (D-66)
+  # operator_key_env: LIQ_OPERATOR_KEY
+  # providers:
+  #   - id: provider-1
+  #     address: "0x..."
+  #     signer_key_env: LIQ_PROVIDER_1_KEY
+  # venues:
+  #   - id: ref-venue
+  #     kind: ref                          # ref or morpho
+  #     address: "0x..."
+
+concurrency:
+  max_conflict_retries: 3           # NFR-04
+
+scheduler:
+  tick_interval: 1s
+  reconciliation_interval: 5m       # FR-ESC-04, D-58; progress lives in SchedulerStateRepo (D-52)
+
+http:
+  listen: 127.0.0.1:8080
+  shutdown_timeout: 10s
+
+auth:                               # D-43: hashed API keys per provider and venue
+  api_keys: []
+  # - kind: provider                # provider or venue
+  #   principal: provider-1
+  #   sha256_hex: "<64 lower-case hex characters>"
+
+observability:
+  log_level: info
+  metrics_enabled: true
+  traces_stdout: false
+
+backtest:
+  impact_sweep_permille: [500, 1000, 2000]   # D-33: 0.5x, 1x, 2x
+  stress_threshold_bp: 500                   # D-35: 5%
+  stress_top_up_bp: 300                      # D-35: 3%
+  baseline_b_participation_bp: 1000          # D-34: 10%
+  positions_file: testdata/weekends/positions.yaml
+  ltv:                                       # D-36
+    start_bp: 5000
+    end_bp: 0                                # 0 = each market's maximum LTV
+    buckets: 5
+    sensitivity_start_bps: [3000, 5000, 7000]
