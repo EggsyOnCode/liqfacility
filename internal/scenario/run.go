@@ -35,13 +35,15 @@ func Run(ctx context.Context, sc *Scenario, opts Options) (*Report, error) {
 
 // driver holds one run.
 type driver struct {
-	sc     *Scenario
-	clock  *fakeclock.Clock
-	sys    *boot.System
-	g      *gateway
-	x      *actor
-	feeds  []*feed
-	assets map[string]shared.AssetID
+	sc    *Scenario
+	clock *fakeclock.Clock
+	sys   *boot.System
+	// backend replaces the in-memory settlement layer and venue when set (Options.NewBackend).
+	backend *Backend
+	g       *gateway
+	x       *actor
+	feeds   []*feed
+	assets  map[string]shared.AssetID
 
 	queue    map[string]*queueTrack
 	samples  []QueueSample
@@ -71,7 +73,14 @@ func newDriver(sc *Scenario, opts Options) (*driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.sys, err = boot.Compose(cfg, d.clock, boot.Options{Halts: halts}); err != nil {
+	bopts := boot.Options{Halts: halts}
+	if opts.NewBackend != nil {
+		if d.backend, err = opts.NewBackend(d.clock); err != nil {
+			return nil, err
+		}
+		bopts.Settlement, bopts.Venue = d.backend.Settlement, phaseTolerantVenue{d.backend.Venue}
+	}
+	if d.sys, err = boot.Compose(cfg, d.clock, bopts); err != nil {
 		return nil, err
 	}
 	if d.g, err = newGateway(d.sys, d.clock.Now, sc); err != nil {
@@ -132,6 +141,9 @@ func (d *driver) openPosition(p Position) error {
 		return err
 	}
 	v, id, asset := shared.VenueID(p.Venue), shared.PositionID(p.ID), d.assets[p.Asset]
+	if d.backend != nil {
+		return d.backend.OpenPosition(v, id, asset, coll, debt, lltv)
+	}
 	if err := d.sys.Venue.OpenPosition(v, id, asset, coll, debt, lltv); err != nil {
 		return err
 	}

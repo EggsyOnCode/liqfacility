@@ -3,6 +3,8 @@ package scenario
 import (
 	"strings"
 	"time"
+
+	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
 
 // Report is the canonical outcome of one scenario run (FR-BT-03 precursor).
@@ -160,6 +162,10 @@ type ProviderRecord struct {
 type Options struct {
 	// Root is the repository root against which Scenario.Calendar resolves.
 	Root string
+	// NewBackend, when set, replaces the simulated settlement layer and venue (see Backend); nil runs fully in memory.
+	// Run calls it once, after it has created the scenario's fake clock, and passes that clock so the backend's adapters
+	// read the scenario's time; an error from it makes Run return that error.
+	NewBackend func(clock ports.Clock) (*Backend, error)
 }
 
 // GoldenPath is the golden report file of a scenario file: the scenario path

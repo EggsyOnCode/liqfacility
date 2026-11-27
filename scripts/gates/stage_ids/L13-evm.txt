@@ -1,0 +1,10 @@
+# Requirement IDs owned by lane L13-evm (Milestone M8, Go side: adapters/evm Settlement and VenueGateway, adapters/evm/watcher, Anvil harness).
+# FR-LIQ-15 (the watcher turns Cured events and position polls into Cure/Cancel(LiquidatedElsewhere) after N confirmations) is specified by TestFR_LIQ_15_ in adapters/evm/watcher.
+# FR-VEN-04 (settleFill only through FacilityEscrow, fill IDs, I7 on chain) is specified from Go by TestFR_VEN_04_ in adapters/evm, including golden scenarios 2 to 4 on Anvil.
+# FR-VEN-05 (normal liquidation enabled again after ReturnedToVenue or an Open phase) is specified by TestFR_VEN_05_ in adapters/evm.
+# NFR-02 (determinism) is specified for the evm adapters by TestNFR_02_ (settlement, gateway, watcher commands, a scenario run on Anvil).
+# D-xx decisions (D-12, D-22, D-23, D-24, D-25, D-26, D-50) are covered by TestD..._ tests and are not requirement IDs.
+FR-LIQ-15
+FR-VEN-04
+FR-VEN-05
+NFR-02
