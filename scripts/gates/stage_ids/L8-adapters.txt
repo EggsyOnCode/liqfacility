@@ -1,0 +1,7 @@
+# Requirement IDs owned by lane L8-adapters (Milestone M6 driven adapters: memstore, membus, price feeds, simvenue, ID/sequence sources, shared port contract suites).
+# NFR-04 (repository level: optimistic concurrency, ErrConflict, atomic unit of work), NFR-05 (idempotency record storage), NFR-06 (append-only event log) and NFR-02 (determinism of the adapters) are the IDs this lane specifies.
+# D-xx decisions (D-20, D-22, D-25, D-32, D-44, D-47, D-52, D-62, D-65, D-66c) are covered by TestD..._ tests and are not requirement IDs.
+NFR-02
+NFR-04
+NFR-05
+NFR-06

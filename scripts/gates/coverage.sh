@@ -15,7 +15,7 @@ if [ -z "$pkgs" ]; then
   exit 0
 fi
 
-out="$(go test -race -count=1 -cover $pkgs 2>&1)" || { printf '%s\n' "$out" >&2; echo "coverage: FAIL: tests failed" >&2; exit 1; }
+out="$(go test -p 4 -race -count=1 -cover $pkgs 2>&1)" || { printf '%s\n' "$out" >&2; echo "coverage: FAIL: tests failed" >&2; exit 1; }
 printf '%s\n' "$out"
 
 fail=0

@@ -1,0 +1,607 @@
+{
+  "scenario": "moderate_shock",
+  "start": "2026-02-06T15:00:00Z",
+  "end": "2026-02-09T15:00:00Z",
+  "api": [
+    {
+      "seq": 1,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/providers",
+      "ref": "setup:prov-a",
+      "credential": "provider:prov-a",
+      "idempotency_key": "setup-register-prov-a",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 2,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/escrow/id-00000001/deposits",
+      "ref": "setup:prov-a",
+      "credential": "provider:prov-a",
+      "idempotency_key": "setup-deposit-prov-a",
+      "replay": false,
+      "status": 204,
+      "code": ""
+    },
+    {
+      "seq": 3,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/providers",
+      "ref": "setup:prov-b",
+      "credential": "provider:prov-b",
+      "idempotency_key": "setup-register-prov-b",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 4,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/escrow/id-00000002/deposits",
+      "ref": "setup:prov-b",
+      "credential": "provider:prov-b",
+      "idempotency_key": "setup-deposit-prov-b",
+      "replay": false,
+      "status": 204,
+      "code": ""
+    },
+    {
+      "seq": 5,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/commitments",
+      "ref": "c-a",
+      "credential": "provider:prov-a",
+      "idempotency_key": "scn-c-a",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 6,
+      "at": "2026-02-06T15:00:00Z",
+      "method": "POST",
+      "path": "/v1/commitments",
+      "ref": "c-b",
+      "credential": "provider:prov-b",
+      "idempotency_key": "scn-c-b",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 7,
+      "at": "2026-02-07T12:04:00Z",
+      "method": "POST",
+      "path": "/v1/liquidations",
+      "ref": "intruder",
+      "credential": "provider:prov-a",
+      "idempotency_key": "scn-intruder",
+      "replay": false,
+      "status": 403,
+      "code": "forbidden"
+    },
+    {
+      "seq": 8,
+      "at": "2026-02-07T12:05:00Z",
+      "method": "POST",
+      "path": "/v1/liquidations",
+      "ref": "s1",
+      "credential": "venue:venue-1",
+      "idempotency_key": "scn-s1",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 9,
+      "at": "2026-02-07T12:05:00Z",
+      "method": "POST",
+      "path": "/v1/liquidations",
+      "ref": "s1",
+      "credential": "venue:venue-1",
+      "idempotency_key": "scn-s1",
+      "replay": true,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 10,
+      "at": "2026-02-07T12:05:00Z",
+      "method": "POST",
+      "path": "/v1/liquidations",
+      "ref": "s2",
+      "credential": "venue:venue-1",
+      "idempotency_key": "scn-s2",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    },
+    {
+      "seq": 11,
+      "at": "2026-02-07T12:05:00Z",
+      "method": "POST",
+      "path": "/v1/liquidations",
+      "ref": "s3",
+      "credential": "venue:venue-1",
+      "idempotency_key": "scn-s3",
+      "replay": false,
+      "status": 201,
+      "code": ""
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "ProviderRegistered",
+      "asset": "",
+      "ref": "",
+      "detail": {}
+    },
+    {
+      "seq": 2,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "EscrowDeposited",
+      "asset": "",
+      "ref": "",
+      "detail": {}
+    },
+    {
+      "seq": 3,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "ProviderRegistered",
+      "asset": "",
+      "ref": "",
+      "detail": {}
+    },
+    {
+      "seq": 4,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "EscrowDeposited",
+      "asset": "",
+      "ref": "",
+      "detail": {}
+    },
+    {
+      "seq": 5,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "CommitmentPosted",
+      "asset": "TSLAx",
+      "ref": "c-a",
+      "detail": {
+        "provider": "prov-a"
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "EscrowLocked",
+      "asset": "",
+      "ref": "c-a",
+      "detail": {
+        "amount": "11640.000000",
+        "provider": "prov-a",
+        "purpose": "commitment"
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "CommitmentPosted",
+      "asset": "TSLAx",
+      "ref": "c-b",
+      "detail": {
+        "provider": "prov-b"
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-02-06T15:00:00Z",
+      "name": "EscrowLocked",
+      "asset": "",
+      "ref": "c-b",
+      "detail": {
+        "amount": "11400.000000",
+        "provider": "prov-b",
+        "purpose": "commitment"
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-02-06T21:00:00Z",
+      "name": "MarketPhaseChanged",
+      "asset": "TSLAx",
+      "ref": "",
+      "detail": {
+        "from": "open",
+        "to": "closed",
+        "trigger": ""
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-02-06T21:00:00Z",
+      "name": "CommitmentActivated",
+      "asset": "TSLAx",
+      "ref": "c-a",
+      "detail": {
+        "provider": "prov-a"
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-02-06T21:00:00Z",
+      "name": "CommitmentActivated",
+      "asset": "TSLAx",
+      "ref": "c-b",
+      "detail": {
+        "provider": "prov-b"
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-02-06T21:00:00Z",
+      "name": "FeeAccrued",
+      "asset": "",
+      "ref": "c-a",
+      "detail": {
+        "fee": "10.000000",
+        "provider": "prov-a"
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-02-06T21:00:00Z",
+      "name": "FeeAccrued",
+      "asset": "",
+      "ref": "c-b",
+      "detail": {
+        "fee": "10.000000",
+        "provider": "prov-b"
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationRequested",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {}
+    },
+    {
+      "seq": 15,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "CapacityReserved",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {}
+    },
+    {
+      "seq": 16,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationSettling",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {}
+    },
+    {
+      "seq": 17,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationRequested",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {}
+    },
+    {
+      "seq": 18,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "CapacityReserved",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {}
+    },
+    {
+      "seq": 19,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationSettling",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {}
+    },
+    {
+      "seq": 20,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationRequested",
+      "asset": "TSLAx",
+      "ref": "s3",
+      "detail": {}
+    },
+    {
+      "seq": 21,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "CapacityReserved",
+      "asset": "TSLAx",
+      "ref": "s3",
+      "detail": {}
+    },
+    {
+      "seq": 22,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationSettling",
+      "asset": "TSLAx",
+      "ref": "s3",
+      "detail": {}
+    },
+    {
+      "seq": 23,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "ReservationConsumed",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {}
+    },
+    {
+      "seq": 24,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationFilled",
+      "asset": "TSLAx",
+      "ref": "s1",
+      "detail": {
+        "proceeds": "2677.200000",
+        "shortfall": "0.000000"
+      }
+    },
+    {
+      "seq": 25,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "ReservationConsumed",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {}
+    },
+    {
+      "seq": 26,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationFilled",
+      "asset": "TSLAx",
+      "ref": "s2",
+      "detail": {
+        "proceeds": "2677.200000",
+        "shortfall": "0.000000"
+      }
+    },
+    {
+      "seq": 27,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "ReservationConsumed",
+      "asset": "TSLAx",
+      "ref": "s3",
+      "detail": {}
+    },
+    {
+      "seq": 28,
+      "at": "2026-02-07T12:05:00Z",
+      "name": "LiquidationFilled",
+      "asset": "TSLAx",
+      "ref": "s3",
+      "detail": {
+        "proceeds": "2677.200000",
+        "shortfall": "0.000000"
+      }
+    },
+    {
+      "seq": 29,
+      "at": "2026-02-09T01:00:00Z",
+      "name": "MarketPhaseChanged",
+      "asset": "TSLAx",
+      "ref": "",
+      "detail": {
+        "from": "closed",
+        "to": "reopening",
+        "trigger": "weekend_resumption"
+      }
+    },
+    {
+      "seq": 30,
+      "at": "2026-02-09T01:15:00Z",
+      "name": "MarketPhaseChanged",
+      "asset": "TSLAx",
+      "ref": "",
+      "detail": {
+        "from": "reopening",
+        "to": "closed",
+        "trigger": ""
+      }
+    },
+    {
+      "seq": 31,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "MarketPhaseChanged",
+      "asset": "TSLAx",
+      "ref": "",
+      "detail": {
+        "from": "closed",
+        "to": "reopening",
+        "trigger": "regular_open"
+      }
+    },
+    {
+      "seq": 32,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "CommitmentExpired",
+      "asset": "TSLAx",
+      "ref": "c-a",
+      "detail": {
+        "consumed_quantity": "90.000000000000000000",
+        "expired_quantity": "10.000000000000000000",
+        "provider": "prov-a"
+      }
+    },
+    {
+      "seq": 33,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "CommitmentExpired",
+      "asset": "TSLAx",
+      "ref": "c-b",
+      "detail": {
+        "consumed_quantity": "0.000000000000000000",
+        "expired_quantity": "100.000000000000000000",
+        "provider": "prov-b"
+      }
+    },
+    {
+      "seq": 34,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "EscrowUnlocked",
+      "asset": "",
+      "ref": "c-a",
+      "detail": {
+        "amount": "3608.400000",
+        "provider": "prov-a",
+        "purpose": "commitment"
+      }
+    },
+    {
+      "seq": 35,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "FeeFinalized",
+      "asset": "",
+      "ref": "c-a",
+      "detail": {
+        "fee": "10.000000",
+        "provider": "prov-a"
+      }
+    },
+    {
+      "seq": 36,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "EscrowUnlocked",
+      "asset": "",
+      "ref": "c-b",
+      "detail": {
+        "amount": "11400.000000",
+        "provider": "prov-b",
+        "purpose": "commitment"
+      }
+    },
+    {
+      "seq": 37,
+      "at": "2026-02-09T14:30:00Z",
+      "name": "FeeFinalized",
+      "asset": "",
+      "ref": "c-b",
+      "detail": {
+        "fee": "10.000000",
+        "provider": "prov-b"
+      }
+    },
+    {
+      "seq": 38,
+      "at": "2026-02-09T14:45:00Z",
+      "name": "MarketPhaseChanged",
+      "asset": "TSLAx",
+      "ref": "",
+      "detail": {
+        "from": "reopening",
+        "to": "open",
+        "trigger": ""
+      }
+    }
+  ],
+  "requests": [
+    {
+      "ref": "s1",
+      "position": "pos-1",
+      "asset": "TSLAx",
+      "state": "filled",
+      "cancel_reason": "",
+      "quantity": "30.000000000000000000",
+      "filled_quantity": "30.000000000000000000",
+      "shortfall": "0.000000",
+      "sequence": 1
+    },
+    {
+      "ref": "s2",
+      "position": "pos-2",
+      "asset": "TSLAx",
+      "state": "filled",
+      "cancel_reason": "",
+      "quantity": "30.000000000000000000",
+      "filled_quantity": "30.000000000000000000",
+      "shortfall": "0.000000",
+      "sequence": 2
+    },
+    {
+      "ref": "s3",
+      "position": "pos-3",
+      "asset": "TSLAx",
+      "state": "filled",
+      "cancel_reason": "",
+      "quantity": "30.000000000000000000",
+      "filled_quantity": "30.000000000000000000",
+      "shortfall": "0.000000",
+      "sequence": 3
+    }
+  ],
+  "fills": [
+    {
+      "at": "2026-02-07T12:05:00Z",
+      "ref": "s1",
+      "source": "commitment",
+      "provider": "prov-a",
+      "quantity": "30.000000000000000000",
+      "price": "89.240000"
+    },
+    {
+      "at": "2026-02-07T12:05:00Z",
+      "ref": "s2",
+      "source": "commitment",
+      "provider": "prov-a",
+      "quantity": "30.000000000000000000",
+      "price": "89.240000"
+    },
+    {
+      "at": "2026-02-07T12:05:00Z",
+      "ref": "s3",
+      "source": "commitment",
+      "provider": "prov-a",
+      "quantity": "30.000000000000000000",
+      "price": "89.240000"
+    }
+  ],
+  "queue_sizes": [
+    {
+      "at": "2026-02-06T15:00:00Z",
+      "asset": "TSLAx",
+      "size": 0
+    }
+  ],
+  "peak_queue": {
+    "TSLAx": 0
+  },
+  "auctions": [],
+  "providers": [
+    {
+      "id": "prov-a",
+      "total": "91968.400000",
+      "locked": "0.000000",
+      "free": "91968.400000",
+      "accrued_fees": "10.000000"
+    },
+    {
+      "id": "prov-b",
+      "total": "100000.000000",
+      "locked": "0.000000",
+      "free": "100000.000000",
+      "accrued_fees": "10.000000"
+    }
+  ],
+  "bad_debt": "0.000000"
+}

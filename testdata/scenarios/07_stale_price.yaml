@@ -1,0 +1,38 @@
+# Golden scenario (srs 9.4). Declarative input (FR-BT-02): the driver in internal/scenario turns it
+# into HTTP calls with API keys and Idempotency-Keys against the in-memory system, ticking the
+# scheduler every `tick`. At every instant t of the run, in this order: the clock is set to t, the
+# reference feed is refreshed from `prices` (unless t is inside a `stale` interval), the actions with
+# at == t run in file order, then Scheduler.Tick(t) runs. All instants are UTC; February 2026 is
+# standard time (EST = UTC-5): Fri 21:00Z regular close, Mon 01:00Z Sunday 20:00 NY, Mon 14:30Z regular open.
+name: stale_price
+description: The feed stops updating; no fills occur; reservations expire and requests requeue at the head.
+start: 2026-02-06T15:00:00Z
+end: 2026-02-09T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+  - {id: prov-b, display_name: "Provider B", settlement_address: "0x00000000000000000000000000000000000000b2", deposit: "100000", api_key: key-prov-b}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-02-06T15:00:00Z, price: "100"}
+    - {at: 2026-02-07T12:50:00Z, price: "88"}
+# The feed publishes nothing at the ticks from 12:00Z up to (not including) 12:50Z; the last observation
+# is the one of 11:59Z, so it is older than the 60 s staleness limit from 12:01Z on.
+stale:
+  - {asset: TSLAx, from: 2026-02-07T12:00:00Z, to: 2026-02-07T12:50:00Z}
+opens:
+  TSLAx:
+    - {session: 2026-02-09, price: "88"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-2, asset: TSLAx, collateral: "60", debt: "4500", lltv_bp: 8000}
+actions:
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 300, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-06T15:00:00Z, kind: post_commitment, ref: c-b, provider: prov-b, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-02-06T21:00:00Z, window_end: 2026-02-09T14:30:00Z}
+  - {at: 2026-02-07T12:10:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "30", max_discount_bp: 1500}
+  - {at: 2026-02-07T12:10:00Z, kind: submit_liquidation, ref: s2, venue: venue-1, position: pos-2, asset: TSLAx, quantity: "30", max_discount_bp: 1500}

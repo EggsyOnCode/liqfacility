@@ -78,6 +78,7 @@ type Request struct {
 	legs         []legRecord
 	refusedAt    time.Time
 	lastError    string
+	updated      time.Time
 }
 
 // NewRequest validates the submission and returns a Pending request with its
@@ -152,6 +153,12 @@ func (r *Request) EstimatedShortfall() shared.Money {
 // State returns the lifecycle state.
 func (r *Request) State() shared.RequestState {
 	return r.state
+}
+
+// UpdatedAt returns the instant of the last state change: the instant of the last
+// event the request raised, or of the reservation that raised none.
+func (r *Request) UpdatedAt() time.Time {
+	return r.updated
 }
 
 // CancelReason returns the cancel reason and true once the request is Cancelled.
@@ -237,7 +244,7 @@ func (r *Request) Reserve(slices []events.ReservationSlice, phase shared.MarketP
 	if err != nil {
 		return nil, nil, err
 	}
-	r.slices, r.state = append([]events.ReservationSlice(nil), slices...), shared.RequestStateReserved
+	r.slices, r.state, r.updated = append([]events.ReservationSlice(nil), slices...), shared.RequestStateReserved, now.UTC()
 	if rest.IsZero() {
 		return nil, nil, nil
 	}

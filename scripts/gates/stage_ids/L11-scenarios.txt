@@ -1,0 +1,6 @@
+# Requirement IDs owned by lane L11-scenarios (Milestone M6 exit: the seven golden scenarios of srs 9.4 end to end over HTTP).
+# FR-BT-02 (declarative scenario files: assets, price paths for the 24/7 reference and official opens, positions, commitments, bids) is specified by the TestFR_BT_02_ loader and shape tests.
+# NFR-02 (identical events and state for identical commands, ticks and adapter data) is specified by the TestNFR_02_ byte-identical report tests.
+# The seven scenarios themselves are TestScenario_01..07_ and the frozen goldens TestScenario_Golden_Reports; the FR-API, FR-LIQ, FR-AUC and FR-COM IDs they exercise stay with their own lanes.
+FR-BT-02
+NFR-02
