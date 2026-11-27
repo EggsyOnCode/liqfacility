@@ -28,6 +28,18 @@ type Market struct {
 	RefVenue common.Address
 }
 
+// MorphoMarket binds a (venue ID, asset) pair to the MorphoClosedMarketAdapter contract of one Morpho Blue market (FR-MOR-05,
+// D-22). NewSettlement registers a built-in Route for every venue ID listed here, which sends the fill to
+// FacilityEscrow.settleFill with the adapter as the venue and the borrower address as the position ID; NewVenueGateway reads
+// positions from the adapter's Morpho market (collateral and debt from Morpho, the threshold is the market's LLTV), publishes
+// phases to the shared PhaseOracle, and treats MarkQueued and ClearQueued as no-ops because Morpho has no queue mark
+// (FR-MOR-04: the queue is soft). A venue ID is served either by RefVenue Markets or by MorphoMarkets, never both.
+type MorphoMarket struct {
+	Venue   shared.VenueID
+	Asset   shared.AssetID
+	Adapter common.Address
+}
+
 // Config wires the evm adapters to one chain and one deployment of the facility contracts.
 type Config struct {
 	// Client and ChainID address the chain (Anvil in the tests, Base in production).
@@ -43,6 +55,8 @@ type Config struct {
 	// Assets maps every served asset to its token; Markets lists the RefVenue markets.
 	Assets  []AssetToken
 	Markets []Market
+	// MorphoMarkets lists the Morpho Blue markets served through a MorphoClosedMarketAdapter (FR-MOR-05).
+	MorphoMarkets []MorphoMarket
 	// ProviderKey returns the key that signs a provider's deposit and withdraw: FacilityEscrow acts on msg.sender, so
 	// the adapter signs them with the provider's key from configuration (MVP sandbox custody, D-50). The argument is
 	// the settlement address given to RegisterProvider. The on-chain provider address is the returned key's address.

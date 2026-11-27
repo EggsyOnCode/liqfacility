@@ -1,0 +1,14 @@
+# Requirement IDs owned by lane L14-morpho (Milestone M9: Morpho adapter on a Base fork).
+# FR-MOR-01 (fork setup script, market on the fork, committed dump) is specified by test_FR_MOR_01_ (contracts/test/fork) and TestFR_MOR_01_ (adapters/evm).
+# FR-MOR-02 (authorised borrowers only, Closed or Reopening only) is specified by test_FR_MOR_02_ and TestFR_MOR_02_.
+# FR-MOR-03 (trigger below the LLTV, health at fill time, LLTV-bounded cap) is specified by test_FR_MOR_03_ and testFuzz_FR_MOR_03_.
+# FR-MOR-04 (limits: standard liquidation above the LLTV, no blocked withdrawals, LiquidatedElsewhere, README) is specified by test_FR_MOR_04_ and TestFR_MOR_04_ (adapters/evm, adapters/evm/watcher).
+# FR-MOR-05 (Go bindings behind VenueGateway and Settlement, scenario 02 on the fork) is specified by TestFR_MOR_05_ in adapters/evm.
+# FR-MOR-06 (offline, pinned, reproducible) is specified by test_FR_MOR_06_ and TestFR_MOR_06_.
+# D-xx decisions (D-22, D-23, D-26, D-27, D-28, D-29, D-31, D-53) are covered by test_D.._ / TestD.._ tests and are not requirement IDs.
+FR-MOR-01
+FR-MOR-02
+FR-MOR-03
+FR-MOR-04
+FR-MOR-05
+FR-MOR-06

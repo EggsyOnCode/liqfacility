@@ -44,6 +44,16 @@ type Venue struct {
 	RefVenue common.Address
 }
 
+// MorphoVenue binds a venue ID to one Morpho Blue market whose Liquidate events the watcher follows (FR-MOR-04, D-26). Morpho
+// has no queue mark, so a position can be liquidated by anyone at any time; a Liquidate(id, caller, borrower, ...) event of
+// the market (indexed id equal to MarketID, emitted by the Morpho contract) cancels every live request of the borrower's
+// position with shared.CancelReasonLiquidatedElsewhere, after the same N confirmations as every other event.
+type MorphoVenue struct {
+	ID       shared.VenueID
+	Morpho   common.Address
+	MarketID [32]byte
+}
+
 // Config configures the watcher.
 type Config struct {
 	// Client reads logs, the head block and position health.
@@ -54,6 +64,8 @@ type Config struct {
 	Cursor CursorStore
 	// Venues are the contracts to follow; at least one, no duplicate contract address.
 	Venues []Venue
+	// MorphoVenues are the Morpho Blue markets to follow; Venues and MorphoVenues together need at least one entry.
+	MorphoVenues []MorphoVenue
 	// Confirmations is N: an event in block B is acted on once the head is at least B+N. Zero means DefaultConfirmations.
 	Confirmations uint64
 	// StartBlock is the first block scanned when no cursor was saved yet.

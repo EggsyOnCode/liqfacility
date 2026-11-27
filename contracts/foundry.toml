@@ -5,7 +5,7 @@ libs = ["lib"]
 test = "test"
 script = "script"
 cache_path = "cache"
-fs_permissions = [{ access = "read", path = "./src" }, { access = "read", path = "../README.md" }]
+fs_permissions = [{ access = "read", path = "./src" }, { access = "read", path = "../README.md" }, { access = "read", path = "../testdata/fork" }]
 # solc is pinned to 0.8.19. The Makefile points FOUNDRY_SOLC at the locally
 # installed binary (~/.local/bin/solc, 0.8.19) so no compiler is downloaded;
 # CI (which has no local solc) lets Foundry fetch exactly 0.8.19.
