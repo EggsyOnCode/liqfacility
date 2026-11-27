@@ -218,11 +218,16 @@ type CommitmentCancelled struct {
 // Name returns NameCommitmentCancelled.
 func (CommitmentCancelled) Name() string { return NameCommitmentCancelled }
 
-// CommitmentExpired is raised by Capacity at window end for every commitment
-// still in the live set. Escrow releases the lock's remainder and finalises the
-// fee (FR-COM-08); the commitment is then pruned from the live set but stays in
-// event history (D-15). A commitment that was fully consumed earlier was already
-// pruned and raised CommitmentExhausted instead (D-54).
+// CommitmentExpired is raised by Capacity for a commitment still in the live set
+// once its window has ended AND none of its reservation slices is Held (D-60).
+// At window end Capacity stops reserving on the commitment and lets its
+// Reserved slices lapse by TTL and its Settling slices resolve by receipt or
+// failure; the commitment expires when the last of them resolves, or at window
+// end itself if there is none. Until then its lock is untouched, so an in-flight
+// settlement never meets a released lock. Escrow then releases the lock's
+// remainder and finalises the fee (FR-COM-08); the commitment is pruned from the
+// live set but stays in event history (D-15). A commitment that was fully
+// consumed earlier was already pruned and raised CommitmentExhausted instead (D-54).
 type CommitmentExpired struct {
 	Meta
 	// Asset is the committed asset.
@@ -233,7 +238,8 @@ type CommitmentExpired struct {
 	ProviderID shared.ProviderID
 	// ConsumedQuantity is the quantity filled over the window.
 	ConsumedQuantity shared.Quantity
-	// ExpiredQuantity is the unreserved quantity that lapsed.
+	// ExpiredQuantity is the quantity that lapsed unfilled: the part never
+	// reserved plus the slices released after window end (D-60).
 	ExpiredQuantity shared.Quantity
 }
 
@@ -269,6 +275,7 @@ func (CommitmentExhausted) Name() string { return NameCommitmentExhausted }
 // reservation is followed by CapacityExhausted for the remainder, on which
 // Liquidation splits the request into a child (LiquidationSplit, D-49): the
 // reserved part stays on the original request, the remainder moves to the child.
+// Capacity never reserves on a commitment at or after its window end (D-60).
 type CapacityReserved struct {
 	Meta
 	// Asset is the asset reserved.
@@ -311,7 +318,9 @@ func (CapacityExhausted) Name() string { return NameCapacityExhausted }
 // ReservationReleased is raised by Capacity when held capacity returns to its
 // commitment, which stays binding until its window ends. It moves no money: the
 // commitment's lock is unchanged and is released only by CommitmentCancelled,
-// CommitmentExpired or CommitmentExhausted.
+// CommitmentExpired or CommitmentExhausted. After the window has ended the
+// released quantity does not become available again (ReleaseReasonWindowEnded,
+// D-60); the commitment expires once its last slice is resolved.
 type ReservationReleased struct {
 	Meta
 	// Asset is the asset of the reservation.
@@ -430,6 +439,20 @@ func (LiquidationEnteredAuction) Name() string { return NameLiquidationEnteredAu
 
 // LiquidationSettling is raised by Liquidation when a fill is decided (Reserved
 // or InAuction to Settling, D-23). Settlement executes each leg by fill ID.
+//
+// The decision is one UnitOfWork.Do: it re-checks that every reservation slice
+// of the legs is still Held, pins each slice as Settling in the CapacityBook
+// (a Settling slice ignores the TTL, FR-COM-07) and moves the request to
+// Settling, all committed together with this event (D-63). The pin is part of
+// the decision, not a reaction to the event, so the TTL tick can never release a
+// slice between the decision and the pin; a decision that finds a slice already
+// released fails with ErrInvalidTransition and is retried from the new state.
+//
+// The legs are the fill after the D-28 debt cap: when the remaining debt is
+// smaller than the proceeds of the reserved or auctioned quantity, Legs are
+// sized down (the last legs trimmed or dropped), DebtCapped is true and the
+// request's Quantity becomes the sum of the legs (D-59). The unused part is not
+// requeued: the debt is covered.
 type LiquidationSettling struct {
 	Meta
 	// RequestID identifies the request.
@@ -456,6 +479,18 @@ type LiquidationSettling struct {
 	// is Settling for all of its legs together; each leg settles or fails on its
 	// own, and the request's outcome is decided once every leg is final (D-49).
 	Legs []FillLeg
+	// DebtCapped is true when the D-28 debt cap sized the fill below the reserved
+	// or auctioned quantity (D-59).
+	DebtCapped bool
+	// UnsoldQuantity is the quantity the debt cap left unsold: the request's
+	// quantity before the cap minus the sum of Legs; zero when not DebtCapped.
+	// It is not requeued and no child is created (D-59).
+	UnsoldQuantity shared.Quantity
+	// DroppedFillIDs are the fill IDs of auction legs the debt cap removed
+	// entirely; empty otherwise. Escrow treats them as final for bid lock
+	// release (D-59). For a commitment fill the reservation slices of dropped or
+	// trimmed legs are released by Capacity with ReleaseReasonDebtCapped.
+	DroppedFillIDs []shared.FillID
 }
 
 // Name returns NameLiquidationSettling.
@@ -633,7 +668,9 @@ type SettlementFailed struct {
 	// RequeuedRequestID is the request that carries RequeuedQuantity in the
 	// queue: RequestID itself when no leg settled, otherwise the child.
 	RequeuedRequestID shared.RequestID
-	// Attempts is the number of settlement attempts made per failed leg.
+	// Attempts is the number of settlement attempts made per failed leg: the
+	// first attempt plus Settlement.MaxRetries retries, spaced by
+	// Settlement.RetryBackoff on scheduler ticks (D-61).
 	Attempts int
 	// LastError is the text of the last settlement error.
 	LastError string
@@ -641,6 +678,41 @@ type SettlementFailed struct {
 
 // Name returns NameSettlementFailed.
 func (SettlementFailed) Name() string { return NameSettlementFailed }
+
+// FillRefused is raised by Liquidation when the fill-time health check refuses a
+// decided fill (FR-LIQ-14, D-27, D-59): the fill's discount (the highest of its
+// legs) is at or above 1 minus the position's LTV at ReferencePrice. The fill is
+// refused as a whole and never reaches Settling. Capacity releases the legs'
+// reservation slices (ReleaseReasonFillRefused); for an auction fill the refused
+// legs are final for bid lock release (BidOutcome); and the request returns to the
+// queue head with its sequence through LiquidationQueued (QueueReasonFillRefused),
+// Reserved to Queued or InAuction to Queued. Liquidation does not retry the request
+// before a reference price observed after OccurredAt is available, so a refusal
+// cannot loop within one tick. The venue gateway is told.
+type FillRefused struct {
+	Meta
+	// RequestID identifies the request whose fill was refused.
+	RequestID shared.RequestID
+	// AuctionID is the auction that produced the fill; empty for a commitment fill.
+	AuctionID shared.AuctionID
+	// VenueID is the owning venue.
+	VenueID shared.VenueID
+	// PositionID is the position.
+	PositionID shared.PositionID
+	// Asset is the collateral asset.
+	Asset shared.AssetID
+	// ReferencePrice is the reference price the health check used.
+	ReferencePrice shared.Price
+	// RefusedLegs are the legs that were refused, with their fill IDs.
+	RefusedLegs []FillLeg
+	// RefusedFillIDs are the fill IDs of RefusedLegs, for consumers that need only IDs.
+	RefusedFillIDs []shared.FillID
+	// RefusedQuantity is the total quantity of RefusedLegs, now queued at the head.
+	RefusedQuantity shared.Quantity
+}
+
+// Name returns NameFillRefused.
+func (FillRefused) Name() string { return NameFillRefused }
 
 // ---- Auction ----
 

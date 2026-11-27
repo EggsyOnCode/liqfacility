@@ -196,7 +196,12 @@ interface IFacilityEscrow {
     /// @dev Only the operator. Idempotent (D-55): releasing an already released lock returns 0
     ///      and emits nothing. Reverts with {LockNotFound} for a reference never locked. There is
     ///      no partial unlock: fills draw down the entry through {settleFill}, and the remainder is
-    ///      what this releases. Emits {Unlocked} with the released amount.
+    ///      what this releases. Emits {Unlocked} with the released amount. The operator (the Go
+    ///      facility) calls it only when no fill against the reference is still in flight (D-59,
+    ///      D-60): a commitment's lock after its window ended and none of its reservation slices
+    ///      is held, a bid's lock after every one of the bid's legs settled, failed, was refused
+    ///      or was dropped. The contract does not track in-flight fills, so a premature unlock
+    ///      would make a later {settleFill} on that reference revert with {LockNotFound}.
     /// @param lockRef The lock reference.
     /// @return released USDC raw units released (0 when already released).
     function unlock(bytes32 lockRef) external returns (uint256 released);

@@ -21,6 +21,8 @@ type RegisterProvider struct {
 	// DisplayName is the provider's display name; non-empty.
 	DisplayName string
 	// SettlementAddress is the provider's on-chain settlement address; non-empty.
+	// The use case passes it to Settlement.RegisterProvider, which is where the
+	// evm adapter validates it against its configured provider table (D-64).
 	SettlementAddress string
 }
 
@@ -79,7 +81,8 @@ type SubmitLiquidation struct {
 	// at or above 1.0 is not liquidatable (D-27). The authoritative check runs at
 	// fill time (FR-LIQ-14).
 	HealthFactor shared.BasisPoints
-	// EstimatedShortfall is the venue's estimated shortfall, for the FR-LIQ-07 tiebreak.
+	// EstimatedShortfall is the venue's estimated shortfall, for the FR-LIQ-07
+	// tiebreak; ZeroMoney() when the venue has no estimate (D-62).
 	EstimatedShortfall shared.Money
 }
 
@@ -88,6 +91,11 @@ type SubmitLiquidation struct {
 type CureLiquidation struct {
 	// IdempotencyKey makes the command repeatable.
 	IdempotencyKey string
+	// VenueID is the acting venue; a venue acts only on its own requests
+	// (NFR-07). A request owned by another venue returns shared.ErrNotFound, so
+	// foreign request IDs are not revealed (D-66). The evm watcher passes the
+	// VenueID of the RequestView it resolved.
+	VenueID shared.VenueID
 	// RequestID identifies the request.
 	RequestID shared.RequestID
 }
@@ -97,6 +105,8 @@ type CureLiquidation struct {
 type CancelLiquidation struct {
 	// IdempotencyKey makes the command repeatable.
 	IdempotencyKey string
+	// VenueID is the acting venue; same ownership rule as CureLiquidation (NFR-07, D-66).
+	VenueID shared.VenueID
 	// RequestID identifies the request.
 	RequestID shared.RequestID
 	// Reason is VenueCancelled or LiquidatedElsewhere.

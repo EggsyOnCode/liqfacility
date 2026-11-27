@@ -41,7 +41,10 @@ type RequestRepo interface {
 	Save(ctx context.Context, r *liquidation.Request, id shared.RequestID, expectedVersion uint64) error
 	// ByAsset lists the IDs of the asset's requests currently in any of the given
 	// states (all states when none are given), in (eligibility time, sequence)
-	// order. Callers Load each ID to act on it.
+	// order; a parent and its child share both, so they follow in creation order.
+	// Callers Load each ID to act on it. The Scheduler uses it with
+	// RequestStateSettling to find settlement legs that are due for an attempt,
+	// including after a restart (D-61).
 	ByAsset(ctx context.Context, asset shared.AssetID, states ...shared.RequestState) ([]shared.RequestID, error)
 	// ByPosition lists the IDs of every request ever submitted for the venue
 	// position, children included (D-49), oldest first. Use cases use it inside a
@@ -75,7 +78,8 @@ type ProviderAccountRepo interface {
 	Load(ctx context.Context, id shared.ProviderID) (*escrow.ProviderAccount, uint64, error)
 	// Save stores the account under optimistic concurrency control.
 	Save(ctx context.Context, a *escrow.ProviderAccount, id shared.ProviderID, expectedVersion uint64) error
-	// List returns every registered provider ID in a deterministic order; the
+	// List returns every registered provider ID, ascending by ID string
+	// (bytewise), so reconciliation reports are deterministic (NFR-02); the
 	// reconciliation job (FR-ESC-04) iterates it.
 	List(ctx context.Context) ([]shared.ProviderID, error)
 }

@@ -62,7 +62,13 @@ func (id RequestID) IsValid() bool { return id != "" }
 // String returns the identifier text.
 func (id RequestID) String() string { return string(id) }
 
-// PositionID identifies a borrower Position at one lending venue.
+// PositionID identifies a borrower Position at one lending venue. The type only
+// requires non-empty text; the text form is the venue's. For the evm venues
+// (RefVenue and the Morpho adapter, D-48) it is the borrower address: "0x" plus
+// 40 hex digits, lower-case when the facility produces it, any case accepted on
+// input and normalised to lower case by the evm adapter, which rejects other
+// text with ErrInvalidValue (D-64). The on-chain positionId is that address
+// left-padded to 32 bytes. simledger venues use any non-empty text.
 type PositionID string
 
 // NewPositionID validates that s is non-empty.

@@ -30,12 +30,17 @@ type SettlementInstruction struct {
 	FillID shared.FillID
 	// VenueID routes the instruction: RefVenue fills go to
 	// FacilityEscrow.settleFill, Morpho fills to MorphoClosedMarketAdapter (D-22).
+	// The evm adapter resolves it to the venue contract address through
+	// config.EVM.Venues (D-64).
 	VenueID shared.VenueID
-	// PositionID is the borrower position the collateral leaves.
+	// PositionID is the borrower position the collateral leaves. For an evm venue
+	// its text form is the borrower address, "0x" plus 40 hex digits (D-64).
 	PositionID shared.PositionID
 	// Asset is the collateral token.
 	Asset shared.AssetID
 	// ProviderID is the provider whose escrow pays and who receives the collateral.
+	// The evm adapter resolves it to the provider's address through
+	// config.EVM.Providers, as registered by Settlement.RegisterProvider (D-64).
 	ProviderID shared.ProviderID
 	// Lock is the lock the fill draws on: the commitment's lock for a commitment
 	// fill, the bid's lock for an auction fill (D-55). Proceeds are debited from
@@ -77,11 +82,13 @@ type SettlementReceipt struct {
 	// lost receipt stays idempotent (D-23, D-55).
 	AlreadySettled bool
 	// Amount is the amount the operation moved: locked by Lock, released by
-	// Unlock (the lock's remainder; zero when already released), moved by Deposit
-	// and Withdraw, and the stablecoins paid to the venue by Execute.
+	// Unlock (the lock's remainder; ZeroMoney() when already released), moved by
+	// Deposit and Withdraw, and the stablecoins paid to the venue by Execute.
+	// Always a valid Money (D-62); ZeroMoney() when nothing moved.
 	Amount shared.Money
 	// BadDebt is the debt the venue wrote off on this fill (FR-LIQ-14, D-53); set
-	// by Execute only, zero for a position that was not underwater. On a repeated
+	// by Execute only; ZeroMoney() for a position that was not underwater and for
+	// every other operation (D-62). On a repeated
 	// Execute (AlreadySettled) it is the value of the original settlement.
 	BadDebt shared.Money
 }
@@ -100,15 +107,31 @@ type EscrowBalances struct {
 
 // Settlement owns all money and token movement, including Deposit, Withdraw,
 // Lock and Unlock (D-22, D-50). Every method returns only after the operation is
-// final, so a receipt means the effect happened.
+// final, so a receipt means the effect happened. A method makes one attempt;
+// retry policy and timing belong to the use cases and the Scheduler (D-61).
 type Settlement interface {
+	// RegisterProvider tells the settlement layer which on-chain address belongs
+	// to a provider (D-64). It is called by CapacityService.RegisterProvider with
+	// RegisterProvider.SettlementAddress, and is idempotent: repeating it with the
+	// same provider and address succeeds; the same provider with a different
+	// address returns an error wrapping shared.ErrConflict. The evm adapter checks
+	// the address against its configured provider table (config.EVM.Providers),
+	// which also names the signing key it uses for Deposit and Withdraw
+	// (MVP sandbox custody), and returns an error wrapping shared.ErrNotFound for
+	// a provider absent from the table and shared.ErrInvalidValue for a malformed
+	// or mismatching address. simledger records the address and opens the ledger
+	// account.
+	RegisterProvider(ctx context.Context, p shared.ProviderID, settlementAddress string) error
 	// Execute settles one fill. It first checks whether the fill ID is already
 	// settled and, if so, returns that receipt with AlreadySettled set without
 	// moving anything (FR-ESC-05, D-23). It enforces conservation (I7) and
 	// returns an error wrapping shared.ErrInsufficientEscrow when the lock named
 	// by the instruction does not cover Proceeds. Any other error, including a
-	// floor-check rejection, is a failed attempt that the use case retries up to N
-	// times (FR-LIQ-13).
+	// floor-check rejection, is one failed attempt. Execute makes ONE attempt and
+	// never sleeps or retries: the use case retries on later scheduler ticks, up to
+	// Settlement.MaxRetries times, spaced by Settlement.RetryBackoff (FR-LIQ-13,
+	// D-61). The use case calls it outside any UnitOfWork.Do, never holding a
+	// transaction across settlement I/O.
 	Execute(ctx context.Context, ins SettlementInstruction) (SettlementReceipt, error)
 	// FillSettled reports whether the fill ID has already been settled. The
 	// retry path calls it before re-executing.
@@ -137,7 +160,12 @@ type Settlement interface {
 	// when free funds are short (I3, FR-COM-03).
 	Lock(ctx context.Context, ref LockRef, p shared.ProviderID, amount shared.Money) (SettlementReceipt, error)
 	// Unlock releases the whole remainder of the lock ref back to free funds
-	// (D-55): what is left after fills drew on it. There is no partial unlock.
+	// (D-55): what is left after fills drew on it. There is no partial unlock, so
+	// callers release a lock only once no fill against it is still in flight:
+	// Escrow releases a commitment's lock only on CommitmentCancelled,
+	// CommitmentExpired or CommitmentExhausted (Capacity raises these only when no
+	// reservation slice is Held, D-60), and a bid's lock only when every one of the
+	// bid's legs is final (events.BidOutcome, D-59).
 	// It is idempotent: releasing an already released lock returns a receipt with
 	// AlreadySettled set and Amount zero. An unknown ref returns an error wrapping
 	// shared.ErrNotFound.

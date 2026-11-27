@@ -93,6 +93,7 @@ const (
 	NameLiquidationReturnedToVenue = "LiquidationReturnedToVenue"
 	NameLiquidationSplit           = "LiquidationSplit"
 	NameSettlementFailed           = "SettlementFailed"
+	NameFillRefused                = "FillRefused"
 	NameAuctionOpened              = "AuctionOpened"
 	NameBidPlaced                  = "BidPlaced"
 	NameAuctionCleared             = "AuctionCleared"
@@ -111,7 +112,7 @@ func AllNames() []string {
 		NameLiquidationRequested, NameLiquidationQueued, NameLiquidationEnteredAuction,
 		NameLiquidationSettling, NameLiquidationFilled, NameLiquidationAuctioned,
 		NameLiquidationCured, NameLiquidationCancelled, NameLiquidationReturnedToVenue,
-		NameLiquidationSplit, NameSettlementFailed, NameAuctionOpened, NameBidPlaced, NameAuctionCleared,
+		NameLiquidationSplit, NameSettlementFailed, NameFillRefused, NameAuctionOpened, NameBidPlaced, NameAuctionCleared,
 		NameAuctionOrderWithdrawn,
 	}
 }
@@ -160,13 +161,16 @@ const (
 	QueueReasonAuctionUnfilled QueueReason = "auction_unfilled"
 	// QueueReasonSettlementFailed means settlement failed after N retries and the request returned to the head (FR-LIQ-13).
 	QueueReasonSettlementFailed QueueReason = "settlement_failed"
+	// QueueReasonFillRefused means the fill-time health check refused the fill and the request returned to the head (FR-LIQ-14, D-59).
+	QueueReasonFillRefused QueueReason = "fill_refused"
 )
 
 // IsValid reports whether r is a known queue reason.
 func (r QueueReason) IsValid() bool {
 	switch r {
 	case QueueReasonQueueBusy, QueueReasonNoCapacity, QueueReasonPartialFill,
-		QueueReasonReservationExpired, QueueReasonAuctionUnfilled, QueueReasonSettlementFailed:
+		QueueReasonReservationExpired, QueueReasonAuctionUnfilled, QueueReasonSettlementFailed,
+		QueueReasonFillRefused:
 		return true
 	}
 	return false
@@ -191,12 +195,19 @@ const (
 	ReleaseReasonTTLExpired ReleaseReason = "ttl_expired"
 	// ReleaseReasonSettlementFailed means settlement failed after N retries (FR-LIQ-13).
 	ReleaseReasonSettlementFailed ReleaseReason = "settlement_failed"
+	// ReleaseReasonFillRefused means the fill-time health check refused the fill, so the held slice returned to its commitment (FR-LIQ-14, D-59).
+	ReleaseReasonFillRefused ReleaseReason = "fill_refused"
+	// ReleaseReasonDebtCapped means the fill was sized down to the remaining debt (D-28), so the part of the slice the fill did not use returned to its commitment (D-59).
+	ReleaseReasonDebtCapped ReleaseReason = "debt_capped"
+	// ReleaseReasonWindowEnded means a held slice was released after its commitment's window ended; the quantity lapses with the commitment instead of returning to availability (FR-COM-08, D-60).
+	ReleaseReasonWindowEnded ReleaseReason = "window_ended"
 )
 
 // IsValid reports whether r is a known release reason.
 func (r ReleaseReason) IsValid() bool {
 	switch r {
-	case ReleaseReasonCured, ReleaseReasonCancelled, ReleaseReasonTTLExpired, ReleaseReasonSettlementFailed:
+	case ReleaseReasonCured, ReleaseReasonCancelled, ReleaseReasonTTLExpired, ReleaseReasonSettlementFailed,
+		ReleaseReasonFillRefused, ReleaseReasonDebtCapped, ReleaseReasonWindowEnded:
 		return true
 	}
 	return false
@@ -254,6 +265,10 @@ type FillLeg struct {
 	// CommitmentID is the commitment the leg draws on; set for a commitment fill,
 	// empty for an auction fill. Its lock is the leg's lock reference (D-55).
 	CommitmentID shared.CommitmentID
+	// ReservationID is the reservation slice the leg consumes; set for a
+	// commitment fill, empty for an auction fill (D-63). Capacity consumes or
+	// releases the slice by this ID when the leg settles or fails.
+	ReservationID shared.ReservationID
 	// BidID is the bid the leg fills; set for an auction fill, empty for a
 	// commitment fill. Its lock is the leg's lock reference (D-55, D-56).
 	BidID shared.BidID
@@ -291,8 +306,13 @@ type SellOrder struct {
 // BidOutcome is the result of one bid at auction clearing (D-56). Escrow releases
 // the bid's lock (locked at limit price x quantity, drawn down by the legs at the
 // clearing price) as follows: a bid with FilledQuantity zero is released at once;
-// a bid with fills is released once each of its legs has settled or failed, so
-// the release never starts before the settlement draws on the lock.
+// a bid with fills is released once each of its legs is final, so the release
+// never starts before the settlement draws on the lock. A leg is final when it
+// settled (LiquidationFilled or LiquidationAuctioned), failed
+// (SettlementFailed.FailedFillIDs), was refused (FillRefused.RefusedFillIDs) or
+// was dropped by the debt cap (LiquidationSettling.DroppedFillIDs, D-59). A leg
+// trimmed by the debt cap stays a leg; the lock's undrawn rest is what Unlock
+// releases.
 type BidOutcome struct {
 	// BidID identifies the bid.
 	BidID shared.BidID

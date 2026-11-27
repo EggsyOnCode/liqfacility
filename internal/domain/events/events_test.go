@@ -54,7 +54,7 @@ func TestNFR_06_EveryEventImplementsDomainEventWithUniqueName(t *testing.T) {
 		ReservationConsumed{Meta: m}, LiquidationRequested{Meta: m}, LiquidationQueued{Meta: m},
 		LiquidationEnteredAuction{Meta: m}, LiquidationSettling{Meta: m}, LiquidationFilled{Meta: m},
 		LiquidationAuctioned{Meta: m}, LiquidationCured{Meta: m}, LiquidationCancelled{Meta: m},
-		LiquidationReturnedToVenue{Meta: m}, LiquidationSplit{Meta: m}, SettlementFailed{Meta: m},
+		LiquidationReturnedToVenue{Meta: m}, LiquidationSplit{Meta: m}, SettlementFailed{Meta: m}, FillRefused{Meta: m},
 		AuctionOpened{Meta: m}, BidPlaced{Meta: m}, AuctionCleared{Meta: m}, AuctionOrderWithdrawn{Meta: m},
 	}
 	names := AllNames()
@@ -89,7 +89,7 @@ func TestNFR_06_PayloadsUseSharedValueObjects(t *testing.T) {
 }
 
 func TestD23_QueueReasonsDistinguishHeadFromTail(t *testing.T) {
-	head := []QueueReason{QueueReasonPartialFill, QueueReasonReservationExpired, QueueReasonAuctionUnfilled, QueueReasonSettlementFailed}
+	head := []QueueReason{QueueReasonPartialFill, QueueReasonReservationExpired, QueueReasonAuctionUnfilled, QueueReasonSettlementFailed, QueueReasonFillRefused}
 	tail := []QueueReason{QueueReasonQueueBusy, QueueReasonNoCapacity}
 	for _, r := range head {
 		if !r.IsValid() || !r.IsHead() {
@@ -112,6 +112,8 @@ func TestNFR_06_EventEnumsValidate(t *testing.T) {
 		ReopeningTriggerWeekendResumption.IsValid(), ReopeningTriggerHaltResumption.IsValid(),
 		ReleaseReasonCured.IsValid(), ReleaseReasonCancelled.IsValid(),
 		ReleaseReasonTTLExpired.IsValid(), ReleaseReasonSettlementFailed.IsValid(),
+		ReleaseReasonFillRefused.IsValid(), ReleaseReasonDebtCapped.IsValid(), ReleaseReasonWindowEnded.IsValid(),
+		QueueReasonFillRefused.IsValid(),
 		LockPurposeCommitment.IsValid(), LockPurposeBid.IsValid(),
 		AuctionOutcomeCleared.IsValid(), AuctionOutcomeNoOrders.IsValid(),
 		AuctionOutcomeNoBids.IsValid(), AuctionOutcomeNoCrossing.IsValid(),

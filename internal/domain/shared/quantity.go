@@ -8,9 +8,17 @@ import (
 // QuantityDecimals is the fixed scale of Quantity.
 const QuantityDecimals uint32 = 18
 
-// Quantity is a token amount at 18 decimals, non-negative. Immutable; the
-// zero value is invalid (distinct from a constructed zero quantity).
+// Quantity is a token amount at 18 decimals, non-negative. Immutable. The Go
+// zero value Quantity{} is INVALID (a nil big.Int, distinct from a zero
+// quantity): IsZero is false for it, Add and Sub reject it and Cmp orders it
+// below every valid value. Wherever an interface says a quantity is "zero"
+// (Reserved, FilledQuantity, ...), the producer sets ZeroQuantity(), never the
+// unset value (D-62).
 type Quantity struct{ v *big.Int }
+
+// ZeroQuantity returns a valid Quantity of exactly zero. Use it, not
+// Quantity{}, for every quantity that is zero (D-62).
+func ZeroQuantity() Quantity { return Quantity{v: new(big.Int)} }
 
 // NewQuantity builds a Quantity from base units; units must be >= 0.
 func NewQuantity(units *big.Int) (Quantity, error) {

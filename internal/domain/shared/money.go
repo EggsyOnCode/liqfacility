@@ -8,9 +8,16 @@ import (
 // MoneyDecimals is the fixed scale of Money (USD).
 const MoneyDecimals uint32 = 6
 
-// Money is a signed USD amount at 6 decimals. Immutable; the zero value is
-// invalid (distinct from a constructed zero amount).
+// Money is a signed USD amount at 6 decimals. Immutable. The Go zero value
+// Money{} is INVALID (a nil big.Int, distinct from a zero amount): Add and Sub
+// reject it, Sign reports 0, and Cmp orders it below every valid value. Wherever
+// an interface says an amount is "zero" (Shortfall, BadDebt, Amount, ...), the
+// producer sets ZeroMoney(), never the unset value (D-62).
 type Money struct{ v *big.Int }
+
+// ZeroMoney returns a valid Money of exactly zero. Use it, not Money{}, for
+// every amount that is zero (D-62).
+func ZeroMoney() Money { return Money{v: new(big.Int)} }
 
 // NewMoney builds Money from micro-dollars.
 func NewMoney(micros *big.Int) (Money, error) {
@@ -46,6 +53,9 @@ func (m Money) String() string { return formatDecimal(m.v, MoneyDecimals) }
 
 // IsValid reports whether m was built by a constructor.
 func (m Money) IsValid() bool { return m.v != nil }
+
+// IsZero reports whether m is a valid zero amount; false for the invalid value.
+func (m Money) IsZero() bool { return m.v != nil && m.v.Sign() == 0 }
 
 // Sign returns -1, 0 or +1 (0 for an invalid value).
 func (m Money) Sign() int {

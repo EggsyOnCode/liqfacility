@@ -17,6 +17,9 @@ import (
 // points or permille; the configuration contains no floating-point values
 // (NFR-03).
 type Config struct {
+	// Assets is the asset universe the facility serves (D-52, D-66); the default
+	// adapter of ports.AssetUniverse reads it. An empty list serves no asset.
+	Assets        []AssetConfig `yaml:"assets"`
 	Market        Market        `yaml:"market"`
 	Capacity      Capacity      `yaml:"capacity"`
 	Pricing       Pricing       `yaml:"pricing"`
@@ -31,6 +34,16 @@ type Config struct {
 	Auth          Auth          `yaml:"auth"`
 	Observability Observability `yaml:"observability"`
 	Backtest      Backtest      `yaml:"backtest"`
+}
+
+// AssetConfig names one served asset; it builds a shared.AssetID (D-66).
+type AssetConfig struct {
+	// Symbol is the token symbol, for example "NVDAx".
+	Symbol string `yaml:"symbol"`
+	// Chain is the chain name, for example "base".
+	Chain string `yaml:"chain"`
+	// Address is the token address on that chain.
+	Address string `yaml:"address"`
 }
 
 // Market configures the reference market schedule (FR-MKT, D-05..D-11).
@@ -95,12 +108,16 @@ type Auction struct {
 	ShortfallTiebreak bool `yaml:"shortfall_tiebreak"`
 }
 
-// Settlement configures fill settlement (FR-LIQ-13, D-23).
+// Settlement configures fill settlement (FR-LIQ-13, D-23, D-61).
 type Settlement struct {
 	// MaxRetries is N, the failed settlement retries before the reservation is
-	// released and the request requeued at the head (D-23).
+	// released and the request requeued at the head (D-23). A leg makes at most
+	// 1 + MaxRetries attempts.
 	MaxRetries int `yaml:"max_retries"`
-	// RetryBackoff is the wait between settlement retries.
+	// RetryBackoff is the fixed delay between settlement attempts of one leg. The
+	// next attempt is due this long after the failed one and is made by the first
+	// scheduler Tick at or after that instant, so the effective delay is rounded
+	// up to the tick interval (D-61).
 	RetryBackoff time.Duration `yaml:"retry_backoff"`
 }
 
@@ -111,8 +128,55 @@ type PhaseOracle struct {
 	ValidUntilMargin time.Duration `yaml:"valid_until_margin"`
 }
 
-// EVM configures the evm adapters and the driving watcher (D-26).
+// VenueKind says which contract family an evm venue is (D-22, D-48).
+type VenueKind string
+
+// The permitted venue kinds.
+const (
+	// VenueKindRef is a RefVenue; fills go through FacilityEscrow.settleFill.
+	VenueKindRef VenueKind = "ref"
+	// VenueKindMorpho is a MorphoClosedMarketAdapter.
+	VenueKindMorpho VenueKind = "morpho"
+)
+
+// EVMProvider maps a provider ID to its address and signing key (D-64). The
+// evm adapter signs Deposit and Withdraw with this key (MVP sandbox custody).
+type EVMProvider struct {
+	// ID is the provider ID.
+	ID string `yaml:"id"`
+	// Address is the provider's on-chain address.
+	Address string `yaml:"address"`
+	// SignerKeyEnv names the environment variable holding the provider's private
+	// key. The key itself is never written to the config file or the repository.
+	SignerKeyEnv string `yaml:"signer_key_env"`
+}
+
+// EVMVenue maps a venue ID to its contract (D-64).
+type EVMVenue struct {
+	// ID is the venue ID carried on SettlementInstruction.VenueID.
+	ID string `yaml:"id"`
+	// Kind is the contract family.
+	Kind VenueKind `yaml:"kind"`
+	// Address is the venue contract: the RefVenue or the Morpho adapter.
+	Address string `yaml:"address"`
+}
+
+// EVM configures the evm adapters and the driving watcher (D-26, D-64).
 type EVM struct {
+	// EscrowAddress is the FacilityEscrow contract.
+	EscrowAddress string `yaml:"escrow_address"`
+	// StablecoinAddress is the settlement stablecoin (USDC) contract.
+	StablecoinAddress string `yaml:"stablecoin_address"`
+	// PhaseOracleAddress is the one PhaseOracle shared by all venues (D-66).
+	PhaseOracleAddress string `yaml:"phase_oracle_address"`
+	// OperatorKeyEnv names the environment variable holding the operator key that
+	// signs settleFill, lock, unlock and setPhase; the key is never in the file.
+	OperatorKeyEnv string `yaml:"operator_key_env"`
+	// Providers is the provider table; the evm adapter resolves ProviderID
+	// through it. Assets need no table: AssetID carries the token address.
+	Providers []EVMProvider `yaml:"providers"`
+	// Venues is the venue table; the evm adapter resolves VenueID through it.
+	Venues []EVMVenue `yaml:"venues"`
 	// ChainID identifies the chain; 8453 is Base.
 	ChainID uint64 `yaml:"chain_id"`
 	// Confirmations is N, the blocks before the watcher acts (FR-LIQ-15).
@@ -130,10 +194,12 @@ type Concurrency struct {
 
 // Scheduler configures the clock-driven scheduler (D-11).
 type Scheduler struct {
-	// TickInterval is the scheduler's wake-up period.
+	// TickInterval is the scheduler's wake-up period. The scheduler's progress is
+	// persisted in ports.SchedulerStateRepo, not in a file (D-52).
 	TickInterval time.Duration `yaml:"tick_interval"`
-	// CursorFile persists the scheduler cursor for exactly-once restart (D-11).
-	CursorFile string `yaml:"cursor_file"`
+	// ReconciliationInterval is the period of the lock-ledger reconciliation job
+	// (FR-ESC-04, D-58, D-66).
+	ReconciliationInterval time.Duration `yaml:"reconciliation_interval"`
 }
 
 // HTTP configures the driving HTTP API (FR-API-01).
@@ -238,7 +304,7 @@ func Default() Config {
 		PhaseOracle: PhaseOracle{ValidUntilMargin: 5 * time.Minute},
 		EVM:         EVM{ChainID: 8453, Confirmations: 10, PollInterval: 2 * time.Second},
 		Concurrency: Concurrency{MaxConflictRetries: 3},
-		Scheduler:   Scheduler{TickInterval: time.Second, CursorFile: "scheduler.cursor"},
+		Scheduler:   Scheduler{TickInterval: time.Second, ReconciliationInterval: 5 * time.Minute},
 		HTTP:        HTTP{Listen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second},
 		Observability: Observability{
 			LogLevel:       "info",

@@ -179,7 +179,7 @@ All value objects are immutable, validated in their constructors, and compared b
 |---|---|---|
 | `MarketPhaseChanged` | Market schedule | Liquidation (start draining), Auction (schedule auction) |
 | `CommitmentPosted` | Capacity | Escrow (lock funds), Liquidation (drain queue) [AMENDED D-24: funds are already locked by `Settlement.Lock` before `Post`; Escrow records the lock-ledger entry] |
-| `CommitmentExpired` | Capacity | Escrow (unlock funds, finalize fee) [AMENDED D-54: raised at window end for commitments still live] |
+| `CommitmentExpired` | Capacity | Escrow (unlock funds, finalize fee) [AMENDED D-54, D-60: raised once the window has ended and none of the commitment's reservation slices is held, for commitments still live] |
 | `CommitmentExhausted` | Capacity | Escrow (release the lock remainder, finalize fee) [AMENDED D-54: new event; raised when the last unit is consumed and the commitment is pruned] |
 | `CapacityReserved` | Capacity | Liquidation (request becomes `Reserved`) |
 | `CapacityExhausted` | Capacity | Liquidation (request becomes `Queued`) [AMENDED D-49: on a partial reservation Liquidation splits off a child for the remainder and queues the child] |
@@ -192,6 +192,7 @@ All value objects are immutable, validated in their constructors, and compared b
 | `LiquidationSettling` | Liquidation | Settlement (execute the fill by fill ID) [AMENDED D-23: new event] |
 | `LiquidationCancelled` | Liquidation | Capacity (release reservation), Venue gateway [AMENDED D-14: new event; carries the Cancelled reason] |
 | `SettlementFailed` | Liquidation | Venue gateway / operators [AMENDED D-23: raised after N failed settlement retries; the reservation is released and the request is requeued at the head] |
+| `FillRefused` | Liquidation | Capacity (release the slices), Escrow (release bid locks of refused auction legs), Venue gateway [AMENDED D-59: new event; the fill-time health check refused the fill and the request returns to the queue head] |
 | `LiquidationSplit` | Liquidation | Capacity, Auction, Venue gateway [AMENDED D-49: new event; a request is split into a parent and a child that carries the remainder] |
 | `AuctionOrderWithdrawn` | Auction | audit [AMENDED D-56: new event; a sell order withdrawn from a collecting auction because its request was cured or cancelled] |
 | `LiquidationReturnedToVenue` | Liquidation | Venue gateway [AMENDED D-14: new event; a queued request that no auction filled is returned to the venue. D-58: raised by Liquidation] |
@@ -235,8 +236,8 @@ Each requirement is testable as written. A test's name MUST start with its requi
 | FR-COM-04 | Before its window starts, a commitment MAY be cancelled and its escrow unlocked. After the window starts, cancellation and reduction MUST be rejected with `ErrWindowBinding`. |
 | FR-COM-05 | A provider MAY add capacity during a window by posting a new commitment; it joins the book under price priority. |
 | FR-COM-06 | `Reserve` MUST allocate in price priority (lowest discount, then earliest posted) and MAY split one request across several commitments. It returns the slices and the quantity-weighted average discount. [AMENDED D-13: the weighted average rounds in the facility's favour.] |
-| FR-COM-07 | A reservation not consumed within its TTL (default 15 minutes) MUST be released automatically, and the request MUST return to the head of the queue. [AMENDED D-23: reservations whose request is in `Settling` ignore the TTL.] |
-| FR-COM-08 | At window end, unreserved capacity MUST expire and its escrow unlock. Commitment fees MUST be finalized. [AMENDED D-15: expired and fully consumed commitments are pruned from the live set of the asset's `CapacityBook` and remain in event history. D-54: a fully consumed commitment raises `CommitmentExhausted` when it is pruned; Escrow then releases the remainder of its lock and finalises its fee, as on `CommitmentExpired`.] |
+| FR-COM-07 | A reservation not consumed within its TTL (default 15 minutes) MUST be released automatically, and the request MUST return to the head of the queue. [AMENDED D-23: reservations whose request is in `Settling` ignore the TTL. D-63: the fill decision pins its reservations as `Settling` in the same transaction that moves the request to `Settling`, so the TTL tick cannot release a reservation between the decision and the pin. D-59: a reservation is also released, with its own reason, when the fill-time health check refuses the fill or the debt cap leaves part of it unused.] |
+| FR-COM-08 | At window end, unreserved capacity MUST expire and its escrow unlock. Commitment fees MUST be finalized. [AMENDED D-15: expired and fully consumed commitments are pruned from the live set of the asset's `CapacityBook` and remain in event history. D-54: a fully consumed commitment raises `CommitmentExhausted` when it is pruned; Escrow then releases the remainder of its lock and finalises its fee, as on `CommitmentExpired`. D-60: at window end no new reservation is made on the commitment; it expires, and its lock is released, only once none of its reservation slices is held, because the lock can be released only whole. Reserved slices lapse by TTL and Settling slices resolve by receipt or by failure after the configured retries, so the wait is bounded.] |
 | FR-COM-09 | The system MUST expose the available capacity curve per asset at an instant: cumulative quantity per discount tier. |
 | FR-COM-10 | The fee ledger MUST record each commitment's fee as fee bp x committed quantity x reference price at window start, owed to the provider whether or not the commitment is used. How venues fund the fee pool is out of scope for the MVP. [AMENDED D-17: the fee is recorded at the Posted to Active transition using that tick's reference price; the escrow does not cover fees. D-13: rounded up (amount owed to the provider).] |
 
@@ -256,8 +257,8 @@ Each requirement is testable as written. A test's name MUST start with its requi
 | FR-LIQ-10 | Every state change MUST be reported to the venue through the venue notifier port. Restricting borrower withdrawals while queued is the venue's job, triggered by `LiquidationQueued`. [AMENDED D-22: `VenueNotifier` is removed; state changes are reported through `VenueGateway.Notify`. On RefVenue, queue marks (withdrawal blocks) are published through `VenueGateway` and lapse at their `validUntil` (D-25).] |
 | FR-LIQ-11 | After the regular-open auction, any request still queued MUST move to `ReturnedToVenue`, since the venue can now liquidate normally. |
 | FR-LIQ-12 | [AMENDED D-14, new] A venue MUST be able to cancel a request through a `Cancel` command with a reason: `VenueCancelled` (the venue withdrew the request) or `LiquidatedElsewhere` (the position was liquidated or repaid outside the facility). `Cancel` is allowed from `Pending`, `Reserved`, `Queued` and `InAuction`, releases any reservation, removes the request from the queue and from any auction snapshot, and moves it to `Cancelled` with the reason. Cancelling a request in `Settling`, `Filled`, `Auctioned`, `ReturnedToVenue`, `Cured` or `Cancelled` MUST be rejected with `ErrInvalidTransition`. |
-| FR-LIQ-13 | [AMENDED D-23, new] A fill moves a request to `Settling` and the settlement is executed by fill ID. If settlement fails, the system MUST retry; after N failed retries (configurable) it MUST release the reservation, requeue the request at the head of the queue keeping its sequence, and raise `SettlementFailed`. [AMENDED D-49: settlement is per leg. If some legs settled and others failed, the request keeps the settled legs and moves to `Filled` or `Auctioned`, and only the failed quantity is split into a child that is requeued at the head.] A `Settling` reservation ignores the TTL (FR-COM-07). Retries are idempotent: the adapter first checks whether the fill ID is already settled, so a lost receipt never double-settles. |
-| FR-LIQ-14 | [AMENDED D-27, D-28, new] At fill time the system MUST run a health check with the fill's reference price: the fill is allowed iff discount < 1 - LTV. For an underwater position (LTV >= 1) the fill is still allowed, to cap loss, and the shortfall is recorded as bad debt socialised to suppliers (Morpho style). Each market has a discount cap; for Morpho the cap MUST be <= 1 - LLTV. Fills are sized so that USDC paid <= remaining debt; an excess-to-borrower path exists only as a safety net and is paid in USDC. [AMENDED D-53: the shortfall is carried on `LiquidationFilled`, `LiquidationAuctioned`, `RequestStateChanged` and `RequestView`.] |
+| FR-LIQ-13 | [AMENDED D-23, new] A fill moves a request to `Settling` and the settlement is executed by fill ID. If settlement fails, the system MUST retry; after N failed retries (configurable) it MUST release the reservation, requeue the request at the head of the queue keeping its sequence, and raise `SettlementFailed`. [AMENDED D-49: settlement is per leg. If some legs settled and others failed, the request keeps the settled legs and moves to `Filled` or `Auctioned`, and only the failed quantity is split into a child that is requeued at the head.] [AMENDED D-61: retries are driven by scheduler ticks, never by sleeping. A leg makes at most 1 + N attempts, the next one due the configured retry backoff after a failed one, and the per-leg attempt state is persisted so `Settling` requests resume after a restart.] A `Settling` reservation ignores the TTL (FR-COM-07). Retries are idempotent: the adapter first checks whether the fill ID is already settled, so a lost receipt never double-settles. |
+| FR-LIQ-14 | [AMENDED D-27, D-28, new] At fill time the system MUST run a health check with the fill's reference price: the fill is allowed iff discount < 1 - LTV. For an underwater position (LTV >= 1) the fill is still allowed, to cap loss, and the shortfall is recorded as bad debt socialised to suppliers (Morpho style). Each market has a discount cap; for Morpho the cap MUST be <= 1 - LLTV. Fills are sized so that USDC paid <= remaining debt; an excess-to-borrower path exists only as a safety net and is paid in USDC. [AMENDED D-53: the shortfall is carried on `LiquidationFilled`, `LiquidationAuctioned`, `RequestStateChanged` and `RequestView`. D-59: the check is evaluated on the fill's highest leg discount; a refused fill is not settled, raises `FillRefused`, releases its reservations and returns the request to the queue head. A debt-capped fill settles the smaller legs, raises no child and requeues nothing, because the debt is covered.] |
 | FR-LIQ-15 | [AMENDED D-26, new] A driving `evm` watcher MUST turn venue `Cured` events and position polls into a `Cure` command or a `Cancel(LiquidatedElsewhere)` command, acting only after N confirmations (default 10 on Base). [AMENDED D-58: the watcher resolves a position to its requests with `LiquidationService.FindByPosition`.] |
 
 ### 4.4 Reopening auction (FR-AUC)
@@ -265,7 +266,7 @@ Each requirement is testable as written. A test's name MUST start with its requi
 | ID | Requirement |
 |---|---|
 | FR-AUC-01 | At each reopening event, the system MUST open an auction for every asset with a non-empty queue. [AMENDED D-07: the auction runs inside the `Reopening` phase.] |
-| FR-AUC-02 | Bids MUST be collected for a configurable period (default 15 minutes). An indicative clearing price and volume MUST be published at a configurable interval (default 30s). [AMENDED D-07: the collection period is the configured auction duration, which is also the length of the `Reopening` phase.] |
+| FR-AUC-02 | Bids MUST be collected for a configurable period (default 15 minutes). An indicative clearing price and volume MUST be published at a configurable interval (default 30s). [AMENDED D-07: the collection period is the configured auction duration, which is also the length of the `Reopening` phase. D-66: the indicative price and volume are computed on read at the latest indicative-interval boundary after auction open, from the bids placed by then.] |
 | FR-AUC-03 | The sell side MUST be a snapshot of the queue at auction open. Each sell order's floor is reference price x (10 000 - the request's maximum discount) / 10 000. Requests cured during collection MUST be withdrawn. [AMENDED D-14: requests cancelled during collection MUST also be withdrawn. D-13: the floor rounds up in the facility's favour (`RoundUp`).] |
 | FR-AUC-04 | Bids (limit price, quantity) MUST come from registered capital providers or liquidators, fully backed by free escrow. [AMENDED D-56: each bid's lock is released from `AuctionCleared.Bids`: at once for a losing bid, after its legs settle or fail for a filled bid.] [AMENDED D-19: a liquidator is a registered `ProviderAccount` with no commitments.] |
 | FR-AUC-05 | `Clear` MUST choose the price that maximizes executed quantity. Ties break by smallest imbalance, then by the price closest to the reference price. |
@@ -491,7 +492,7 @@ type CapacityService interface {
 
 type LiquidationService interface {
     Submit(ctx context.Context, cmd SubmitLiquidation) (RequestID, error)
-    Cure(ctx context.Context, cmd CureLiquidation) error
+    Cure(ctx context.Context, cmd CureLiquidation) error // [AMENDED D-66: the command carries VenueID; another venue's request is ErrNotFound]
     Cancel(ctx context.Context, cmd CancelLiquidation) error // [AMENDED D-14, new: FR-LIQ-12]
     Status(ctx context.Context, id RequestID) (RequestView, error)
 }
@@ -508,7 +509,8 @@ type EscrowService interface {
 }
 
 // Scheduler is driven by the clock: phase transitions, TTL expiry,
-// window expiry, auction open and close.
+// window expiry, settlement retry, auction open and close.
+// [AMENDED D-61: settlement retry is tick-driven through SettlementDriver.RunDue.]
 type Scheduler interface {
     Tick(ctx context.Context, now time.Time) error
 }
@@ -629,7 +631,7 @@ Adapters MUST NOT contain business rules. Any decision that changes an outcome b
 | NFR-08 | Input safety | All external input is validated at the adapter boundary and again by value-object constructors. |
 | NFR-09 | Performance | `Reserve` and `Submit` MUST complete in under 5 ms at p99 with the in-memory store for books of up to 10 000 commitments. `Clear` MUST complete in under 50 ms for 10 000 orders. [AMENDED D-15: the book holds only live commitments; expired and fully consumed commitments are pruned so the bound holds as the book ages.] |
 | NFR-10 | Observability | Structured logs (`log/slog`, JSON) with request ID and aggregate ID on every line; Prometheus metrics for queue depth, available capacity, fills, auction volume and reservation expiries; OpenTelemetry traces across use cases. [AMENDED D-43: delivered in M6; the OpenTelemetry exporter is stdout.] |
-| NFR-11 | Configuration | All tunables (TTLs, staleness, lead time, auction duration, stress margin, feature flags) come from one typed config file with defaults and validation at startup. [AMENDED D-04: one strict YAML file (`gopkg.in/yaml.v3`); unknown keys are an error; every SRS tunable is declared in M0. New tunables from the amendments include: settlement retry count N (D-23), watcher confirmations (default 10 on Base, D-26), per-market discount cap (D-27), PhaseOracle `validUntil` margin (D-25), fill-time health check LTV (D-27), impact sweep multipliers (default 0.5, 1, 2; D-33), stress thresholds (5% and 3%; D-35), LTV distribution (D-36), Baseline B participation rate (D-34).] |
+| NFR-11 | Configuration | All tunables (TTLs, staleness, lead time, auction duration, stress margin, feature flags) come from one typed config file with defaults and validation at startup. [AMENDED D-04: one strict YAML file (`gopkg.in/yaml.v3`); unknown keys are an error; every SRS tunable is declared in M0. New tunables from the amendments include: settlement retry count N (D-23), watcher confirmations (default 10 on Base, D-26), per-market discount cap (D-27), PhaseOracle `validUntil` margin (D-25), fill-time health check LTV (D-27), impact sweep multipliers (default 0.5, 1, 2; D-33), stress thresholds (5% and 3%; D-35), LTV distribution (D-36), Baseline B participation rate (D-34). D-66: the asset universe and the reconciliation interval; D-64: the evm address tables (escrow, stablecoin, PhaseOracle, providers with signer key environment names, venues); the scheduler cursor file of D-11 is replaced by the persisted scheduler state of D-52.] |
 | NFR-12 | Portability | Go 1.23+, a single static binary, no CGO. The domain package imports only the standard library. [AMENDED D-02: Go 1.24 (go.mod `go 1.24`, toolchain 1.24.6 via gvm).] |
 | NFR-13 | Code quality | `gofmt`, `go vet`, `staticcheck` and `golangci-lint` clean; domain and app packages at >= 90% line coverage, with `-race` passing. [AMENDED D-03: enforced by `make ci` and GitHub Actions; golangci-lint is pinned; also `archtest`, a traceability gate and `forge test`.] |
 
@@ -756,7 +758,7 @@ type PoolDepth interface {
 
 // VenueGateway executes facility outcomes on a venue's contracts.
 type VenueGateway interface {
-    PublishPhase(ctx context.Context, asset AssetID, phase MarketPhase, validUntil time.Time) error // [AMENDED D-25: validUntil]
+    PublishPhase(ctx context.Context, asset AssetID, phase MarketPhase, validUntil time.Time) error // [AMENDED D-25: validUntil. D-66: no VenueID, one PhaseOracle shared by all venues]
     MarkQueued(ctx context.Context, pos PositionID, validUntil time.Time) error                       // [AMENDED D-25: the queue mark lapses at validUntil]
     // SettleFill(ctx context.Context, fill FillInstruction) (SettlementReceipt, error)             // [AMENDED D-22: removed; Settlement owns all fills]
     Position(ctx context.Context, venue VenueID, pos PositionID) (PositionView, error)                // [AMENDED D-58, new: single-position read for the fill-time health check]
@@ -907,3 +909,11 @@ Maps each decision to the sections, requirement IDs and ports it touches. New ID
 | D-56 | Bid outcomes; `AuctionOrderWithdrawn` | FR-AUC-03, FR-AUC-04, 3.4 |
 | D-57 | One raw USDC unit floor tolerance | I9, FR-VEN-04 |
 | D-58 | `FindByPosition`, `Reconcile`, `Position` | FR-LIQ-15, FR-ESC-04, 7.2, 10.5 |
+| D-59 | `FillRefused`; debt-capped fills; new release and queue reasons | FR-LIQ-14, FR-COM-07, 3.4 |
+| D-60 | Commitment expiry waits for held slices | FR-COM-08, 3.4 |
+| D-61 | Tick-driven settlement retry; `SettlementDriver` | FR-LIQ-13, 7.1 |
+| D-62 | `ZeroMoney`, `ZeroQuantity` | NFR-02, NFR-03 |
+| D-63 | `FillLeg.ReservationID`; atomic pin | FR-COM-07, I1 |
+| D-64 | Settlement provider registration; evm address tables | FR-ESC-01, FR-VEN-04, NFR-11 |
+| D-65 | Queue mark with sibling requests | FR-VEN-03, FR-VEN-05 |
+| D-66 | Venue on cure and cancel; single PhaseOracle; port ordering; indicative on read; config keys | NFR-07, FR-VEN-02, FR-AUC-02, NFR-11 |

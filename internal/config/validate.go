@@ -41,7 +41,30 @@ func (v *validator) nonEmpty(name, s string) {
 	}
 }
 
+var evmAddress = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
+
+// address checks an optional EVM address: empty is allowed (simledger runs
+// need none), a non-empty value must be 0x plus 40 hex digits.
+func (v *validator) address(name, s string) {
+	if s != "" && !evmAddress.MatchString(s) {
+		v.failf("%s must be 0x followed by 40 hex digits, got %q", name, s)
+	}
+}
+
 func (v *validator) validate(c Config) {
+	seenAsset := map[string]bool{}
+	for i, a := range c.Assets {
+		p := fmt.Sprintf("assets[%d]", i)
+		v.nonEmpty(p+".symbol", a.Symbol)
+		v.nonEmpty(p+".chain", a.Chain)
+		v.nonEmpty(p+".address", a.Address)
+		k := a.Symbol + "@" + a.Chain + ":" + a.Address
+		if seenAsset[k] {
+			v.failf("%s duplicates asset %s", p, k)
+		}
+		seenAsset[k] = true
+	}
+
 	v.nonEmpty("market.timezone", c.Market.Timezone)
 	if c.Market.Timezone != "" {
 		if _, err := time.LoadLocation(c.Market.Timezone); err != nil {
@@ -99,13 +122,42 @@ func (v *validator) validate(c Config) {
 		v.failf("evm.confirmations must not be negative, got %d", c.EVM.Confirmations)
 	}
 	v.positive("evm.poll_interval", c.EVM.PollInterval)
+	v.address("evm.escrow_address", c.EVM.EscrowAddress)
+	v.address("evm.stablecoin_address", c.EVM.StablecoinAddress)
+	v.address("evm.phase_oracle_address", c.EVM.PhaseOracleAddress)
+	seenProvider := map[string]bool{}
+	for i, pr := range c.EVM.Providers {
+		p := fmt.Sprintf("evm.providers[%d]", i)
+		v.nonEmpty(p+".id", pr.ID)
+		v.nonEmpty(p+".address", pr.Address)
+		v.address(p+".address", pr.Address)
+		v.nonEmpty(p+".signer_key_env", pr.SignerKeyEnv)
+		if seenProvider[pr.ID] {
+			v.failf("%s duplicates provider id %q", p, pr.ID)
+		}
+		seenProvider[pr.ID] = true
+	}
+	seenVenue := map[string]bool{}
+	for i, ve := range c.EVM.Venues {
+		p := fmt.Sprintf("evm.venues[%d]", i)
+		v.nonEmpty(p+".id", ve.ID)
+		if ve.Kind != VenueKindRef && ve.Kind != VenueKindMorpho {
+			v.failf("%s.kind must be %q or %q, got %q", p, VenueKindRef, VenueKindMorpho, ve.Kind)
+		}
+		v.nonEmpty(p+".address", ve.Address)
+		v.address(p+".address", ve.Address)
+		if seenVenue[ve.ID] {
+			v.failf("%s duplicates venue id %q", p, ve.ID)
+		}
+		seenVenue[ve.ID] = true
+	}
 
 	if c.Concurrency.MaxConflictRetries < 0 {
 		v.failf("concurrency.max_conflict_retries must not be negative, got %d", c.Concurrency.MaxConflictRetries)
 	}
 
 	v.positive("scheduler.tick_interval", c.Scheduler.TickInterval)
-	v.nonEmpty("scheduler.cursor_file", c.Scheduler.CursorFile)
+	v.positive("scheduler.reconciliation_interval", c.Scheduler.ReconciliationInterval)
 	v.nonEmpty("http.listen", c.HTTP.Listen)
 	v.positive("http.shutdown_timeout", c.HTTP.ShutdownTimeout)
 

@@ -49,7 +49,8 @@ type RequestView struct {
 	// Quantity is the quantity this request currently carries: the submitted
 	// quantity, reduced by any split that moved a remainder to a child (D-49).
 	Quantity shared.Quantity
-	// FilledQuantity is the quantity settled so far.
+	// FilledQuantity is the quantity settled so far; ZeroQuantity() before any
+	// leg settled (D-62).
 	FilledQuantity shared.Quantity
 	// MaxDiscount is the venue's maximum acceptable discount.
 	MaxDiscount shared.BasisPoints
@@ -58,7 +59,8 @@ type RequestView struct {
 	// Sequence is the global sequence number.
 	Sequence shared.Sequence
 	// Shortfall is the bad debt recognised on the request's settled fills
-	// (FR-LIQ-14, D-53); zero until Filled or Auctioned and for a healthy position.
+	// (FR-LIQ-14, D-53); ZeroMoney() until Filled or Auctioned and for a healthy
+	// position (D-62).
 	Shortfall shared.Money
 	// FillIDs are the fill IDs of the request's fills, in order.
 	FillIDs []shared.FillID
@@ -82,11 +84,13 @@ type IndicativeView struct {
 	HasIndicative bool
 	// IndicativePrice is the price that would clear now.
 	IndicativePrice shared.Price
-	// IndicativeVolume is the volume that would execute at IndicativePrice.
+	// IndicativeVolume is the volume that would execute at IndicativePrice;
+	// ZeroQuantity() when HasIndicative is false (D-62).
 	IndicativeVolume shared.Quantity
 	// CollectUntil is the bid cutoff.
 	CollectUntil time.Time
-	// PublishedAt is the UTC instant the indicative values were computed.
+	// PublishedAt is the interval boundary the values were computed for: the
+	// auction open plus a whole number of indicative intervals (D-66).
 	PublishedAt time.Time
 }
 
@@ -100,7 +104,8 @@ type BalanceView struct {
 	Locked shared.Money
 	// Free is the withdrawable part: Total minus Locked.
 	Free shared.Money
-	// AccruedFees is the commitment fees owed to the provider and not yet paid.
+	// AccruedFees is the commitment fees owed to the provider and not yet paid;
+	// ZeroMoney() when none (D-62).
 	AccruedFees shared.Money
 }
 
@@ -126,7 +131,8 @@ type ReconciliationBreak struct {
 	Ledger shared.Money
 	// Settlement is the value Settlement.Balances reports.
 	Settlement shared.Money
-	// Difference is Ledger minus Settlement; never zero in a break.
+	// Difference is Ledger minus Settlement; never zero in a break. Ledger,
+	// Settlement and Difference are valid Money (D-62).
 	Difference shared.Money
 }
 

@@ -13,7 +13,8 @@ import (
 // shared/errors.go, which adapters map to transport codes.
 type CapacityService interface {
 	// RegisterProvider registers a capital provider or a liquidator and returns
-	// its ID (FR-COM-01, D-19).
+	// its ID (FR-COM-01, D-19). It calls Settlement.RegisterProvider with the
+	// settlement address, so the settlement layer can resolve the provider (D-64).
 	RegisterProvider(ctx context.Context, cmd RegisterProvider) (shared.ProviderID, error)
 	// PostCommitment locks the required escrow through Settlement.Lock, waits for
 	// the receipt and then posts the commitment; if posting fails it unlocks as
@@ -38,11 +39,13 @@ type LiquidationService interface {
 	Submit(ctx context.Context, cmd SubmitLiquidation) (shared.RequestID, error)
 	// Cure removes a request from the queue or releases its reservation because
 	// the borrower repaid or added collateral (FR-LIQ-08). A request in Settling
-	// or a final state returns shared.ErrInvalidTransition.
+	// or a final state returns shared.ErrInvalidTransition; a request of another
+	// venue returns shared.ErrNotFound (NFR-07, D-66).
 	Cure(ctx context.Context, cmd CureLiquidation) error
 	// Cancel cancels a request with a reason (FR-LIQ-12, D-14). It is allowed from
 	// Pending, Reserved, Queued and InAuction; any other state returns
-	// shared.ErrInvalidTransition.
+	// shared.ErrInvalidTransition; a request of another venue returns
+	// shared.ErrNotFound (NFR-07, D-66).
 	Cancel(ctx context.Context, cmd CancelLiquidation) error
 	// Status returns the current view of a request, or shared.ErrNotFound.
 	Status(ctx context.Context, id shared.RequestID) (RequestView, error)
@@ -59,7 +62,13 @@ type AuctionService interface {
 	// must be fully backed by free escrow; otherwise shared.ErrInsufficientEscrow.
 	PlaceBid(ctx context.Context, cmd PlaceBid) (shared.BidID, error)
 	// Indicative returns the asset's open auction with its indicative clearing
-	// price and volume (FR-AUC-02), or shared.ErrNotFound when none is open.
+	// price and volume (FR-AUC-02), or shared.ErrNotFound when none is open. The
+	// view is computed on read, with no stored publication and no scheduler work
+	// (D-66): the instant is the latest interval boundary (auction open plus a
+	// whole number of auction.indicative_interval) at or before the clock's now;
+	// the price and volume are those that would clear with the bids placed at or
+	// before that boundary. IndicativeView.PublishedAt is that boundary, so equal
+	// state and clock give equal views (NFR-02).
 	Indicative(ctx context.Context, asset shared.AssetID) (IndicativeView, error)
 }
 
@@ -81,8 +90,29 @@ type EscrowService interface {
 	Reconcile(ctx context.Context) (ReconciliationReport, error)
 }
 
+// SettlementDriver is the cross-lane port by which the Scheduler runs
+// settlement (D-61). Liquidation implements it; the Scheduler calls it on every
+// Tick. Settlement retry is tick-driven, never a sleep: ports.Clock has only Now,
+// and a sleeping retry would be nondeterministic in the backtest.
+//
+// Each Settling request keeps, per leg, the number of attempts made and the
+// instant the next attempt is due (Request aggregate state, lane L3). The first
+// attempt is due at the decision instant; after a failed attempt the next is due
+// Settlement.RetryBackoff later, until the leg has made 1 + Settlement.MaxRetries
+// attempts, when it is failed (SettlementFailed, D-49). Because the state is
+// persisted, Settling requests resume after a restart without special handling.
+type SettlementDriver interface {
+	// RunDue attempts every settlement leg whose next attempt is due at or before
+	// now, across all assets of ports.AssetUniverse, in (eligibility time,
+	// sequence, fill ID) order. Per leg it first asks Settlement.FillSettled, then
+	// Settlement.Execute outside any Tx, then records the receipt or the failed
+	// attempt in a Tx. It returns an error only for infrastructure failures that
+	// stop the run; a failed leg is recorded state, not an error.
+	RunDue(ctx context.Context, now time.Time) error
+}
+
 // Scheduler is driven by the clock: phase transitions, TTL expiry, window
-// expiry, and auction open and close. It persists a SchedulerState (the cursor,
+// expiry, settlement retry and auction open and close. It persists a SchedulerState (the cursor,
 // the last published phase and validUntil per asset) through
 // ports.SchedulerStateRepo, so that Tick after a restart emits each transition
 // exactly once (FR-MKT-05, D-11). It ticks the assets of ports.AssetUniverse and
@@ -91,7 +121,13 @@ type EscrowService interface {
 type Scheduler interface {
 	// Tick processes everything due in (cursor, now]: phase transitions and
 	// reopening events, republication of the phase and refresh of queue marks
-	// before their validUntil lapses (D-25), TTL and window expiry, auction open
-	// and close, and the reconciliation job when its interval has elapsed.
+	// (MarkQueued for every position that has a live request) before their
+	// validUntil lapses (D-25, D-65), TTL expiry of Reserved slices, window end
+	// (which stops reservations and expires a commitment once none of its slices
+	// is Held, D-60), settlement attempts that are due and resumption of Settling
+	// requests after a restart (SettlementDriver.RunDue, D-61), auction open and
+	// close, and the reconciliation job when scheduler.reconciliation_interval has
+	// elapsed. It never sleeps and never calls the wall clock: every instant is
+	// now or a value derived from it.
 	Tick(ctx context.Context, now time.Time) error
 }

@@ -50,7 +50,7 @@ type OpeningPrints interface {
 // MarketCalendar is the reference market's trading calendar (FR-MKT-02, D-05,
 // D-10). The default adapter loads a versioned NYSE YAML covering 2025-2027.
 type MarketCalendar interface {
-	// Holidays returns the full-day market holidays of a calendar year.
+	// Holidays returns the full-day market holidays of a calendar year, ascending.
 	Holidays(ctx context.Context, year int) ([]time.Time, error)
 	// Session returns the regular session of the calendar day containing day,
 	// in the reference market's time zone. ok is false on a non-trading day. On a
