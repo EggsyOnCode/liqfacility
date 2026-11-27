@@ -45,7 +45,7 @@ func Run(s Strategy, in Input, cfg Config) (Outcome, error) {
 func planFor(s Strategy, in Input, cfg Config) (plan, error) {
 	full := int64(shared.BasisPointsDenominator)
 	switch s {
-	case StrategyA:
+	case StrategyA, StrategyAPartial: // L16 stub: A-partial runs as A until D-96 is implemented
 		at := FeedResume(in.WindowStart)
 		return plan{decisions: []decision{{at, in.PriceAt(at)}}, sliceBP: full, positions: in.Positions}, nil
 	case StrategyB:

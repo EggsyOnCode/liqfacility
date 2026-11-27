@@ -29,6 +29,12 @@ type Config struct {
 	EligibilitySlot time.Duration
 	// ShortfallTiebreak enables the FR-LIQ-07 tiebreak.
 	ShortfallTiebreak bool
+	// TargetBufferBP is liquidation.target_buffer_bp (D-95, FR-LIQ-16): a fill restores the position to
+	// LTV (LLTV - TargetBufferBP). The zero value is a zero buffer (restore to the LLTV).
+	TargetBufferBP int
+	// UnderwaterLTVBP is liquidation.underwater_ltv_bp (D-27, D-95): at or above this LTV a fill sells everything.
+	// The zero value disables restore sizing (legacy D-28 sizing only).
+	UnderwaterLTVBP int
 	// DefaultDiscountCapBP is the market discount cap when the venue has no entry (FR-LIQ-14).
 	DefaultDiscountCapBP int
 	// DiscountCapBPByMarket maps a venue ID to its discount cap (FR-LIQ-14).

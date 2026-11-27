@@ -197,8 +197,12 @@ func btCheckPositions(t *testing.T, sc *scenario.Scenario, w runner.Weekend) {
 	}
 	for i, d := range want {
 		p := sc.Positions[i]
+		// D-94: one rounding rule, the collateral quantity is rounded UP (runner.CollateralQuantity).
 		coll := new(big.Int).Mul(d.Collateral.Micros(), big.NewInt(1e18))
-		coll.Quo(coll, w.FriClose.Micros())
+		coll, rem := new(big.Int).QuoRem(coll, w.FriClose.Micros(), new(big.Int))
+		if rem.Sign() > 0 {
+			coll.Add(coll, big.NewInt(1))
+		}
 		wantColl := mustQuantity(t, coll)
 		if p.ID != fmt.Sprintf("%s-%s-b%d", d.Market, w.Symbol, d.Bucket) || p.Venue != d.Market || p.Asset != w.Symbol+"x" ||
 			p.Debt != d.Debt.String() || p.Collateral != wantColl || p.LLTVBP != 6000 {
@@ -246,7 +250,7 @@ func btCheckActions(t *testing.T, sc *scenario.Scenario, w runner.Weekend, pts [
 	if want := mustMoney(t, div); sc.Providers[0].Deposit != want {
 		t.Errorf("deposit %s, want %s", sc.Providers[0].Deposit, want)
 	}
-	// Liquidations: the first price point (after Start) at which LTV reaches the LLTV, ascending, ties in position order.
+	// Liquidations: the first price point (after Start) at which LTV exceeds the LLTV (D-94), ascending, ties in position order.
 	byRef := map[string]scenario.Action{}
 	for i, a := range sc.Actions[1:] {
 		if a.Kind != scenario.ActionSubmitLiquidation || a.MaxDiscountBP != 1000 {
@@ -268,7 +272,7 @@ func btCheckActions(t *testing.T, sc *scenario.Scenario, w runner.Weekend, pts [
 			lhs.Mul(lhs, big.NewInt(10_000))
 			rhs := new(big.Int).Mul(coll.Units(), price.Micros())
 			rhs.Mul(rhs, big.NewInt(p.LLTVBP))
-			if lhs.Cmp(rhs) >= 0 {
+			if lhs.Cmp(rhs) > 0 { // D-94: strictly above the LLTV (Morpho convention)
 				at = pt.At
 				break
 			}

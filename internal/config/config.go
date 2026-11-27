@@ -96,6 +96,9 @@ type Liquidation struct {
 	// UnderwaterLTVBP is the LTV at or above which a position is underwater and
 	// the fill-time health check lets a fill cap the loss (D-27, FR-LIQ-14).
 	UnderwaterLTVBP int `yaml:"underwater_ltv_bp"`
+	// TargetBufferBP is the buffer below the LLTV that a fill restores the
+	// position to: LTV (LLTV - TargetBufferBP), default 500 (D-95, FR-LIQ-16).
+	TargetBufferBP int `yaml:"target_buffer_bp"`
 }
 
 // Auction configures the reopening auction (FR-AUC).
@@ -260,6 +263,15 @@ type Backtest struct {
 	PositionsFile string `yaml:"positions_file"`
 	// LTV is the LTV distribution assigned to replayed positions (D-36).
 	LTV LTVDistribution `yaml:"ltv"`
+	// HedgeCostSweepBP lists the hedging costs, in basis points of seized value,
+	// of the provider P&L sweep: default 0, 50, 150 (D-94, FR-BL-06).
+	HedgeCostSweepBP []int `yaml:"hedge_cost_sweep_bp"`
+	// LLTVSweepBP lists the liquidation LTVs of the LLTV sweep: default 6000,
+	// 7000, 7500, 8000, 8500 (D-98, FR-BL-12).
+	LLTVSweepBP []int `yaml:"lltv_sweep_bp"`
+	// LLTVSweepSpreadBP is how far below each LLTV the position book starts:
+	// default 1000 (D-98).
+	LLTVSweepSpreadBP int `yaml:"lltv_sweep_spread_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from

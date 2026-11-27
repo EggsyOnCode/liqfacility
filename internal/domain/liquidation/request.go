@@ -363,6 +363,12 @@ type PositionHealth struct {
 	LTVBasisPoints int64
 	// Debt is the remaining debt in USDC; must be positive. Fills are sized so USDC paid <= Debt (D-28).
 	Debt shared.Money
+	// Sizing, when non-nil, sizes the fill to restore the position's health
+	// (D-95, FR-LIQ-16): DecideFill keeps legs, in order, up to RestoreQuantity
+	// and drops or trims the rest exactly as the debt cap does (D-28), which still
+	// applies. Nil keeps the sizing of D-28 only. A zero RestoreQuantity (the position is already at or below
+	// the target) leaves the legs unsized, so the venue's request is served under D-28 alone.
+	Sizing *RestoreSizing
 }
 
 // FillDecision is the input of Request.DecideFill: the legs decided by Capacity

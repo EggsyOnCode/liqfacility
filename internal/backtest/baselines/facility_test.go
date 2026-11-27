@@ -207,6 +207,7 @@ func realWeekend(t *testing.T, symbol, fri string) (runner.Weekend, runner.PerpP
 }
 
 func TestFR_BL_07_InputFromWeekendBuildsPathAndPositions(t *testing.T) {
+	defer guard(t)
 	w, path, pos, lltv := realWeekend(t, "NVDA", "2026-11-20")
 	in, err := baselines.InputFromWeekend(w, path, pos, lltv, flatCurve(t))
 	if err != nil {
@@ -237,9 +238,9 @@ func TestFR_BL_07_InputFromWeekendBuildsPathAndPositions(t *testing.T) {
 		if !p.Debt.Equal(b.Debt) || p.LLTV != lltv[b.Market] || p.Market != b.Market {
 			t.Errorf("position %d: %+v vs %+v", i, p, b)
 		}
-		n, err := shared.Notional(p.Quantity, w.FriClose, shared.RoundDown)
-		if err != nil || n.Cmp(b.Collateral) > 0 {
-			t.Errorf("position %d: quantity %s at Friday close is worth %s, more than the collateral %s (%v)", i, p.Quantity, n, b.Collateral, err)
+		want, err := runner.CollateralQuantity(b.Collateral, w.FriClose)
+		if err != nil || !p.Quantity.Equal(want) {
+			t.Errorf("position %d: quantity %s, want %s from the shared runner.CollateralQuantity (%v)", i, p.Quantity, want, err)
 		}
 	}
 }
@@ -279,9 +280,9 @@ func TestFR_BL_07_RunAllRunsIdenticalInputsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []baselines.Strategy{"A", "B", "C", "E"}
+	want := []baselines.Strategy{"A", "A-partial", "B", "C", "E"}
 	if len(outs) != len(want) {
-		t.Fatalf("got %d outcomes, want A,B,C,E without a scenario", len(outs))
+		t.Fatalf("got %d outcomes, want A,A-partial,B,C,E without a scenario", len(outs))
 	}
 	for i, o := range outs {
 		if o.Strategy != want[i] {
@@ -298,13 +299,13 @@ func TestFR_BL_08_RunAllMarksEUnavailableWithoutPerp(t *testing.T) {
 	in := s1(t, flatCurve(t))
 	in.Path = nil
 	outs, err := baselines.RunAll(context.Background(), in, baselines.DefaultConfig())
-	if err != nil || len(outs) != 4 {
+	if err != nil || len(outs) != 5 {
 		t.Fatalf("%v %d", err, len(outs))
 	}
-	if e := outs[3]; e.Strategy != baselines.StrategyE || e.Unavailable == "" {
+	if e := outs[4]; e.Strategy != baselines.StrategyE || e.Unavailable == "" {
 		t.Errorf("E must be unavailable: %+v", e)
 	}
-	for _, o := range outs[:3] {
+	for _, o := range outs[:4] {
 		if o.Unavailable != "" {
 			t.Errorf("%s unavailable: %s", o.Strategy, o.Unavailable)
 		}
@@ -325,8 +326,8 @@ func TestFR_BL_07_RunAllIncludesFacilityWhenAScenarioIsAttached(t *testing.T) {
 	for _, o := range outs {
 		got = append(got, o.Strategy)
 	}
-	if len(got) != 5 || got[0] != "A" || got[1] != "B" || got[2] != "C" || got[3] != "D" || got[4] != "E" {
-		t.Fatalf("order = %v, want A B C D E", got)
+	if len(got) != 6 || got[0] != "A" || got[1] != "A-partial" || got[2] != "B" || got[3] != "C" || got[4] != "D" || got[5] != "E" {
+		t.Fatalf("order = %v, want A A-partial B C D E", got)
 	}
 }
 
@@ -336,7 +337,7 @@ func TestD33_SweepRunsTheThreeMultipliersInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLoss := []string{"432.025", "459.05", "513.1"}
+	wantLoss := []string{"405", "405", "405"} // D-94 (4): A's borrower loss is the penalty only, whatever the impact
 	if len(rows) != 3 {
 		t.Fatalf("rows = %d", len(rows))
 	}
@@ -344,7 +345,7 @@ func TestD33_SweepRunsTheThreeMultipliersInOrder(t *testing.T) {
 		if r.Multiplier.Permille() != []int64{500, 1000, 2000}[i] {
 			t.Errorf("row %d multiplier %s", i, r.Multiplier)
 		}
-		if len(r.Outcomes) != 4 {
+		if len(r.Outcomes) != 5 {
 			t.Fatalf("row %d: %d outcomes", i, len(r.Outcomes))
 		}
 		for _, o := range r.Outcomes {
