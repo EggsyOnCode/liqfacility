@@ -1,0 +1,12 @@
+# IDs owned by lane L5-auction (Milestone M5, Reopening auction domain parts; application orchestration is M6).
+FR-AUC-01
+FR-AUC-02
+FR-AUC-03
+FR-AUC-04
+FR-AUC-05
+FR-AUC-06
+FR-AUC-07
+FR-AUC-08
+I8
+I9
+NFR-09

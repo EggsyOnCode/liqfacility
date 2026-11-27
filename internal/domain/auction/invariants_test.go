@@ -236,8 +236,6 @@ func indicativeBoundary(now time.Time) time.Time {
 	return t0.Add(k * cfg.IndicativeInterval)
 }
 
-func invNoStep(*rapid.T, *invModel, *Auction) {}
-
 // I8: every fill of one auction executes at the one clearing price, after any
 // sequence of bids, withdrawals and clock ticks.
 func TestI8_UniformPriceEveryFillAtClearingPrice(t *testing.T) {
