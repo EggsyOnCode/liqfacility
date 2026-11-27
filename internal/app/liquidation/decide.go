@@ -26,31 +26,56 @@ const maxLTV = int64(1) << 40
 // readInputs reads the reference price and the position. It returns nil when
 // either is unavailable: the decision is then taken on a later tick.
 func (s *Service) readInputs(ctx context.Context, venue shared.VenueID, pos shared.PositionID, asset shared.AssetID) *inputs {
-	po, err := s.env.Prices.Latest(ctx, asset)
+	in, err := s.readSized(ctx, venue, pos, asset)
 	if err != nil {
 		return nil
+	}
+	return in
+}
+
+// readSized is readInputs that also reports the D-106 rejection: with restore sizing on, a market whose discount
+// cap leaves no room for the target is an error wrapping shared.ErrInvalidValue instead of an unsized fill. An
+// unavailable price or position is not an error (nil inputs, the decision waits).
+func (s *Service) readSized(ctx context.Context, venue shared.VenueID, pos shared.PositionID, asset shared.AssetID) (*inputs, error) {
+	po, err := s.env.Prices.Latest(ctx, asset)
+	if err != nil {
+		return nil, nil
 	}
 	pv, err := s.env.Venue.Position(ctx, venue, pos)
 	if err != nil {
-		return nil
+		return nil, nil
+	}
+	sizing, err := s.restoreSizing(venue, pv)
+	if err != nil {
+		return nil, err
 	}
 	return &inputs{
 		obs:    liquidation.PriceObservation{Price: po.Price, ObservedAt: po.ObservedAt},
-		health: liquidation.PositionHealth{LTVBasisPoints: ltvBP(pv, po.Price), Debt: pv.Debt, Sizing: s.restoreSizing(pv)},
-	}
+		health: liquidation.PositionHealth{LTVBasisPoints: ltvBP(pv, po.Price), Debt: pv.Debt, Sizing: sizing},
+	}, nil
 }
 
 // restoreSizing is the fill sizing of D-95 (FR-LIQ-16) for the position, or nil
 // when it is off (no underwater line configured) or cannot apply (no collateral,
 // no LLTV, or a buffer that is not below the LLTV): the fill is then sized by D-28 alone.
-func (s *Service) restoreSizing(pv ports.PositionView) *liquidation.RestoreSizing {
+func (s *Service) restoreSizing(venue shared.VenueID, pv ports.PositionView) (*liquidation.RestoreSizing, error) {
 	cfg := s.env.Cfg
 	lltv := pv.LiquidationThreshold.Value()
+	if v, ok := cfg.LiquidationLTVBPByMarket[venue.String()]; ok {
+		lltv = int64(v)
+	}
 	buffer := int64(cfg.TargetBufferBP)
 	if cfg.UnderwaterLTVBP <= 0 || lltv < 1 || buffer < 0 || buffer >= lltv || !pv.Collateral.IsValid() || pv.Collateral.IsZero() {
-		return nil
+		return nil, nil
 	}
-	return &liquidation.RestoreSizing{Collateral: pv.Collateral, LLTVBP: lltv, TargetBufferBP: buffer, UnderwaterLTVBP: int64(cfg.UnderwaterLTVBP)}
+	limit := cfg.DefaultDiscountCapBP
+	if v, ok := cfg.DiscountCapBPByMarket[venue.String()]; ok {
+		limit = v
+	}
+	if bound := shared.BasisPointsDenominator - (lltv - buffer); int64(limit) >= bound {
+		return nil, invalid("market %s: the discount cap %d bp leaves no room for the restore target (must be below %d bp, D-106)", venue, limit, bound)
+	}
+	return &liquidation.RestoreSizing{Collateral: pv.Collateral, LLTVBP: lltv, TargetBufferBP: buffer, UnderwaterLTVBP: int64(cfg.UnderwaterLTVBP)}, nil
 }
 
 // ltvBP is the loan-to-value of the position at the reference price in basis

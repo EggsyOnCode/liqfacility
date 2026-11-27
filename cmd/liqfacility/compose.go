@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/app/facility"
@@ -26,17 +27,17 @@ func facilityConfig(cfg config.Config) (facility.Config, error) { return boot.Fa
 // compose wires config -> in-memory adapters -> services (NFR-11) through
 // boot.Compose with the system's no-halt feed.
 func compose(cfg config.Config, clock ports.Clock) (*system, error) {
-	b, err := boot.Compose(cfg, clock, boot.Options{})
+	return composeObserved(cfg, clock, nil)
+}
+
+// composeObserved is compose with the coverage observer of FR-COV-12 (the Prometheus metrics) wired into the
+// scheduler; main uses it so the coverage series are fed.
+func composeObserved(cfg config.Config, clock ports.Clock, obs kit.CoverageObserver) (*system, error) {
+	b, err := boot.Compose(cfg, clock, boot.Options{CoverageObserver: obs})
 	if err != nil {
 		return nil, err
 	}
 	return &system{System: b, clock: clock}, nil
-}
-
-// composeObserved is compose with the coverage observer of FR-COV-12 (the Prometheus metrics) wired into the
-// scheduler; main uses it so the coverage series are fed. Stub: ignores obs until implemented.
-func composeObserved(cfg config.Config, clock ports.Clock, obs kit.CoverageObserver) (*system, error) {
-	return compose(cfg, clock)
 }
 
 // runTicker calls Scheduler.Tick with the clock's now every interval until ctx
@@ -50,6 +51,9 @@ func (s *system) runTicker(ctx context.Context, interval time.Duration) error {
 			return nil
 		case <-t.C:
 			if err := s.Facility.Scheduler.Tick(ctx, s.clock.Now()); err != nil {
+				if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+					return nil // cancelled in the middle of a tick: the same clean stop as between ticks
+				}
 				return err
 			}
 		}

@@ -100,6 +100,10 @@ func (s *Service) Tick(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	known := make(map[shared.AssetID]bool, len(st.Assets))
+	for _, a := range st.Assets {
+		known[a.Asset] = true
+	}
 	if err := s.phases(ctx, market, st.Cursor, assets, now); err != nil {
 		return err
 	}
@@ -107,6 +111,9 @@ func (s *Service) Tick(ctx context.Context, now time.Time) error {
 		if err := s.maintain(ctx, asset, now); err != nil {
 			return err
 		}
+	}
+	if err := s.coverageTick(ctx, market, st.Cursor, known, assets, now); err != nil {
+		return err
 	}
 	if err := s.p.Settlement.RunDue(ctx, now); err != nil {
 		return err

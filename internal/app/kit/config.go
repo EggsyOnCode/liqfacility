@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -127,6 +128,45 @@ func (c Config) Validate() error {
 		return invalid("basis point settings must not be negative")
 	case c.ShortfallTiebreak && c.EligibilitySlot <= 0:
 		return invalid("the shortfall tiebreak needs a positive eligibility slot")
+	}
+	if err := c.validateCoverage(); err != nil {
+		return err
+	}
+	return c.validateCaps()
+}
+
+// validateCoverage checks the coverage tunables (FR-COV-11); a zero publish interval switches coverage off and
+// the other keys are then not looked at.
+func (c Config) validateCoverage() error {
+	switch {
+	case c.CoveragePublishInterval < 0:
+		return invalid("coverage publish interval must not be negative")
+	case c.CoveragePublishInterval == 0:
+		return nil
+	case c.CoverageStressDropBP < 1 || c.CoverageStressDropBP > 9999:
+		return invalid("coverage stress drop %d bp is outside [1, 9999]", c.CoverageStressDropBP)
+	case c.CoverageValidUntilMargin <= 0:
+		return invalid("coverage valid-until margin must be positive")
+	}
+	return nil
+}
+
+// validateCaps applies D-106 to every market whose liquidation threshold is configured: its discount cap d must
+// leave the restore target T = LLTV - buffer below 1 - d, that is d < 10000 - T.
+func (c Config) validateCaps() error {
+	markets := make([]string, 0, len(c.LiquidationLTVBPByMarket))
+	for m := range c.LiquidationLTVBPByMarket {
+		markets = append(markets, m)
+	}
+	sort.Strings(markets)
+	for _, m := range markets {
+		limit := c.DefaultDiscountCapBP
+		if v, ok := c.DiscountCapBPByMarket[m]; ok {
+			limit = v
+		}
+		if bound := 10000 - (c.LiquidationLTVBPByMarket[m] - c.TargetBufferBP); limit >= bound {
+			return invalid("market %s: the discount cap %d bp must be below %d bp (10000 - (LLTV - target buffer), D-106)", m, limit, bound)
+		}
 	}
 	return nil
 }
