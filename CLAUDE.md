@@ -13,7 +13,7 @@ Committed Liquidation Capacity Facility for tokenized stocks. Go hexagonal servi
 - Module: `github.com/EggsyOnCode/liqfacility`.
 
 ## Hard rules
-1. **Local only.** No git remotes, no pushes, no `gh`, no curl/wget. The only network use allowed: Go module downloads through the default proxy + sum.golang.org, `forge install` of the pinned libraries below, and `anvil --fork-url https://mainnet.base.org` for the Stage 4 state dump.
+1. **Local only.** No git remotes, no pushes, no `gh`, no curl/wget. The only network use allowed: Go module downloads through the default proxy + sum.golang.org, `forge install` of the pinned libraries below, and `anvil --fork-url https://mainnet.base.org` for the Stage 4 state dump. Also (D-99, user-approved): running `python3 scripts/fetch_benchmark.py`, which calls the Alpaca data API, Hyperliquid info, Kraken public and Jupiter lite-api; the script loads `.env` itself. Agents never open, print or copy `.env`.
 2. **Never read `.env`** (it holds API keys). Use the committed data in `testdata/`.
 3. **Dependency allowlist** (exact pinned versions, released at least weeks ago; never `@latest` in go.mod):
    - Go: `gopkg.in/yaml.v3`, `pgregory.net/rapid`, `golang.org/x/tools` (go/packages only), `github.com/prometheus/client_golang`, `go.opentelemetry.io/otel` (+ its stdout exporter and sdk), `github.com/ethereum/go-ethereum`.
