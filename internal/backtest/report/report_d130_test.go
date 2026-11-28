@@ -99,7 +99,7 @@ func TestFR_BL_15_RequiredCapacityTableShape(t *testing.T) {
 			t.Fatalf("%s: required capacity table has %d rows", name, len(rows))
 		}
 		if len(rows[0]) != 3 || !strings.Contains(rows[0][1], "Calibrated stress") || !strings.Contains(rows[0][2], "15% stress") {
-			t.Fatalf("%s: header %v, want lltvBoost | Calibrated stress | 15% stress", name, rows[0])
+			t.Fatalf("%s: header %v, want lltvBoost | Calibrated stress | 15%% stress", name, rows[0])
 		}
 		want := report.ReducedBacktest().LLTVBoostSweepBP
 		if len(rows[2:]) != len(want) {
