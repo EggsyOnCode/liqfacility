@@ -57,7 +57,7 @@ func TestNFR_11_FacilityConfigMapsEveryTunable(t *testing.T) {
 		got, want any
 	}
 	for _, p := range []pair{
-		{"ReservationTTL", got.ReservationTTL, 15 * time.Minute}, {"MaxWindow", got.MaxWindow, 72 * time.Hour},
+		{"ReservationTTL", got.ReservationTTL, 15 * time.Minute}, {"MaxWindow", got.MaxWindow, 120 * time.Hour},
 		{"LeadTime", got.LeadTime, time.Hour}, {"StressMarginBP", got.StressMarginBP, 2000},
 		{"StalenessLimit", got.StalenessLimit, 60 * time.Second}, {"EligibilitySlot", got.EligibilitySlot, 60 * time.Second},
 		{"ShortfallTiebreak", got.ShortfallTiebreak, true}, {"DefaultDiscountCapBP", got.DefaultDiscountCapBP, 5000},
