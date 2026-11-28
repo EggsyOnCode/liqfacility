@@ -1,8 +1,11 @@
 # Makefile for liqfacility. `make ci` mirrors .github/workflows/ci.yml.
-# Go is pinned to gvm go1.24.6; Foundry lives in ~/.foundry/bin; Go tools are
+# Go is pinned to 1.24.6 (gvm locally, setup-go in CI); Foundry lives in ~/.foundry/bin; Go tools are
 # installed by `make tools` into .tools/bin (versions recorded in tools.md).
 
-GO_ROOT   := $(HOME)/.gvm/gos/go1.24.6
+# Locally: gvm go1.24.6. Elsewhere (CI uses actions/setup-go 1.24.6): the go on PATH.
+# Override with `make GO_ROOT=/path/to/go`.
+GVM_GO    := $(HOME)/.gvm/gos/go1.24.6
+GO_ROOT   ?= $(if $(wildcard $(GVM_GO)/bin/go),$(GVM_GO),$(shell go env GOROOT 2>/dev/null))
 export GOROOT := $(GO_ROOT)
 export GOPATH := $(HOME)/go
 export GOTOOLCHAIN := local

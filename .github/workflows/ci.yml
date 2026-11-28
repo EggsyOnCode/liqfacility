@@ -1,4 +1,4 @@
-# Mirrors `make ci`. No remote exists yet, so this workflow has never run.
+# Mirrors `make ci`.
 name: ci
 
 on:
