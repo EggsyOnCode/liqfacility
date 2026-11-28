@@ -185,3 +185,19 @@ func TestFR_BL_13_MarketDiscountCapLeavesRoomForTheRestoreTarget(t *testing.T) {
 		}
 	}
 }
+
+// D-135: with the benchmark cap of 1000 bp the D-106 clipping is 10000 - (lltv - 500) - 1: lltv 8500 -> 1999, no clip;
+// 9000 -> 1499, no clip; 9400 -> 1099, no clip; 9500 -> 999, clipped; 9900 -> 599, clipped.
+func TestD135_BenchmarkCapIsClippedByD106(t *testing.T) {
+	for lltv, want := range map[int64]int64{6000: 1000, 8500: 1000, 9000: 1000, 9400: 1000, 9500: 999, 9900: 599} {
+		if got := runner.MarketDiscountCapBP(1000, 500, lltv); got != want {
+			t.Errorf("MarketDiscountCapBP(1000, 500, %d) = %d, want %d", lltv, got, want)
+		}
+	}
+	// The worst case (cap at its D-106 maximum) is the same function at the largest cap: 10000 - (lltv - 500) - 1.
+	for lltv, want := range map[int64]int64{6000: 4499, 8000: 2499, 8500: 1999} {
+		if got := runner.MarketDiscountCapBP(10000, 500, lltv); got != want {
+			t.Errorf("worst case cap at lltv %d = %d, want %d", lltv, got, want)
+		}
+	}
+}

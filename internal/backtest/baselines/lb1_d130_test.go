@@ -263,3 +263,23 @@ func TestD130_RequiredCapacityKeepsTheFeeDependentAndFragileMarks(t *testing.T) 
 		t.Errorf("required capacity %+v, want achievable, fee-dependent, not fragile", got)
 	}
 }
+
+// D-135: the analytic required capacity at d = 1000 bp (LLTV 80%, buffer 500, stress 15%). T = 75%.
+// LTV 70%: quantity = (0.70 - 0.75 x 0.85) / (0.85 x (0.90 - 0.75)) = 0.0625 / 0.1275 = 0.4901960784 -> 490,197 ppm (up).
+// LTV 80%: L/(1-x) = 94.12% is above the 1 - d line of 90%, the position sells everything: 1,000,000 ppm.
+// One bucket at 70%: 4901.97 bp -> 4902. Equal weights 70% and 80%: (490,197 + 1,000,000) / 2 = 745,098.5 ppm -> 7451 bp.
+func TestD135_AnalyticRequiredCapacityAtDiscount1000(t *testing.T) {
+	p := stressParams(8000, 500, 1500, 1000)
+	got, err := baselines.AnalyticRequiredCapacityBP([]baselines.BookBucket{bucket(t, "100", 7000)}, p)
+	if err != nil || got != 4902 {
+		t.Errorf("one bucket at 70%%: %d, %v, want 4902", got, err)
+	}
+	got, err = baselines.AnalyticRequiredCapacityBP([]baselines.BookBucket{bucket(t, "100", 7000), bucket(t, "100", 8000)}, p)
+	if err != nil || got != 7451 {
+		t.Errorf("buckets 70%% and 80%%: %d, %v, want 7451", got, err)
+	}
+	got, err = baselines.AnalyticRequiredCapacityBP([]baselines.BookBucket{bucket(t, "100", 8000)}, p)
+	if err != nil || got != 10000 {
+		t.Errorf("bucket on the 1 - d line side: %d, %v, want 10000", got, err)
+	}
+}
