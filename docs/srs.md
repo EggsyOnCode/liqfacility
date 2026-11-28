@@ -168,7 +168,7 @@ The domain splits into three core contexts (Capacity, Liquidation, Auction), two
 | `Quantity` | Token amount, fixed-point, 18 decimals; non-negative [AMENDED D-12: wraps an immutable `big.Int`] |
 | `Money` | USD amount, fixed-point, 6 decimals [AMENDED D-12: signed; wraps an immutable `big.Int`] |
 | `BasisPoints` | Integer 0-10 000 |
-| `CapacityWindow` | Start and end `time.Time`; start < end; maximum length configurable (default 72h) |
+| `CapacityWindow` | Start and end `time.Time`; start < end; maximum length configurable (default 120h) [AMENDED D-141: was 72h; a holiday-weekend closure is 89.5h] |
 | `DiscountedPrice` | Derived: reference price x (10 000 - discount) / 10 000, rounded down [AMENDED D-13: explicit `RoundDown`] |
 | `Sequence` | Monotonic uint64 issued by the Liquidation context |
 | `MarketPhase` | Enum `Open`, `Closed`, `Reopening` [AMENDED D-07: `Reopening` is a real phase] |

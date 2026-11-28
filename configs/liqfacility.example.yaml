@@ -16,7 +16,7 @@ market:
 
 capacity:
   reservation_ttl: 15m              # FR-COM-07
-  max_window: 72h                   # FR-COM-02
+  max_window: 120h                  # FR-COM-02, D-141: a holiday weekend closure is 89.5h
   lead_time: 1h                     # FR-COM-02
   min_discount_bp: 1                # FR-COM-02
   max_discount_bp: 5000             # FR-COM-02

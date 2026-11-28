@@ -344,7 +344,7 @@ func Default() Config {
 		},
 		Capacity: Capacity{
 			ReservationTTL: 15 * time.Minute,
-			MaxWindow:      72 * time.Hour,
+			MaxWindow:      120 * time.Hour,
 			LeadTime:       time.Hour,
 			MinDiscountBP:  1,
 			MaxDiscountBP:  5000,
