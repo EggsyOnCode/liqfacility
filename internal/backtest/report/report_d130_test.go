@@ -294,13 +294,13 @@ func TestFR_BL_15_OneMinusDLineForEveryTestedDiscount(t *testing.T) {
 }
 
 // D-130 (6): the method section states the formula and a worked example a reader can check by hand: L = 80%, T = 75%, x = 15%
-// at the 500 bp discount (proceeds 77.1875%, quantity 95.5883%) and at the venue cap of 80% (2499 bp: the full collateral,
-// proceeds 63.7585%), and explains why capacity of 50% or less stayed below 100% coverage.
+// at the 500 bp discount (proceeds 77.1875%, quantity 95.5883%) and at the benchmark cap of 1000 bp (D-135: the full collateral,
+// proceeds (1-x)(1-d) = 76.5000%), and explains why capacity of 50% or less stayed below 100% coverage.
 func TestFR_BL_15_MethodSectionHasTheFormulaAndAWorkedExample(t *testing.T) {
 	sec := section(t, md(t), hMethod)
 	mustContain(t, sec,
 		"(L - T(1-x)) / (1 - T/(1-d))", "proceeds / ((1-d)(1-x))", "worked example", "L = 80%", "T = 75%", "x = 15%",
-		"77.1875%", "95.5883%", "2499 bp", "100%", "63.7585%", "capped at the debt", "50%")
+		"77.1875%", "95.5883%", "1000 bp", "100%", "76.5000%", "capped at the debt", "50%")
 }
 
 // D-130: D+coverage appears once per stress level wherever the stress level matters.
