@@ -204,3 +204,25 @@ func TestFR_BL_14_BenchGridEnvironmentValueIsValidated(t *testing.T) {
 		t.Errorf("%d bytes written on error", out.Len())
 	}
 }
+
+// D-130 (3): `bench run -o dir` also writes the chart-ready required capacity series next to report.md, deterministically.
+func TestFR_BL_15_LiqctlBenchRunOutDirWritesTheRequiredCapacityCSV(t *testing.T) {
+	t.Setenv("LIQCTL_BENCH_GRID", "reduced")
+	bin := buildLiqctl(t)
+	dir := filepath.Join(t.TempDir(), "bench")
+	if _, stderr, err := runLiqctl(t, bin, "bench", "run", "-o", dir); err != nil {
+		t.Fatalf("-o run: %v\n%s", err, stderr)
+	}
+	csv, err := os.ReadFile(filepath.Join(dir, "required_capacity.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(csv)), "\n")
+	if lines[0] != "lltv_bp,stress,asset,stress_drop_bp,analytic_bp,simulated_bp,difference_bp" || len(lines) < 5 {
+		t.Fatalf("required_capacity.csv = %q", csv)
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "report.md"))
+	if err != nil || !strings.Contains(string(md), "required_capacity.csv") {
+		t.Fatalf("report.md does not point at the CSV (%v)", err)
+	}
+}
