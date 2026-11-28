@@ -8,11 +8,23 @@ Run configuration: impact multipliers 0.5x, 1x, 2x; Baseline B participation 100
 
 Covered: 31 real stressed weekend names (30 with a perp-reconstructed reference), 52 stressed weeknight names (50 with one) and 2 synthetic shocks. Stress is downside-only (D-99): a closure counts when the Monday gap or the perp drawdown is at or below -500 bp (primary) or -300 bp (top-up) (D-35); upside moves never count.
 
-The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost 60%, 70%, 75%, 80%, 85% with lltvBase 60% fixed (the book of each lltvBoost is spread evenly from lltvBoost - 1000 bp to lltvBoost, FR-BL-12), committed capacity 5%, 10%, 25%, 50% of the asset's total collateral, provider discount 200, 300, 500 bp, hedging cost 0, 50, 150 bp of seized value and impact multipliers 0.5x, 1x, 2x, on 31 stressed weekend names, 52 stressed weeknight names and 2 synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: full.
+The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost 60%, 70%, 75%, 80%, 85% with lltvBase 60% fixed (the book of each lltvBoost is spread evenly from lltvBoost - 1000 bp to lltvBoost, FR-BL-12), committed capacity 5%, 10%, 25%, 50%, 75% (capital-heavy), 100% (capital-heavy), 150% (capital-heavy) of the asset's total collateral (levels from 75% are labelled capital-heavy, D-130), provider discount 200, 300, 500 bp, hedging cost 0, 50, 150 bp of seized value and impact multipliers 0.5x, 1x, 2x, on 31 stressed weekend names, 52 stressed weeknight names and 2 synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: full.
 
-D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - 500 bp) - 1 bp at most, D-106), and the stress drop is 1500 bp. Coverage at or above 10000 bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases.
+D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - 500 bp) - 1 bp at most, D-106), and the stress drop is the asset's calibrated drop (1.5 x its worst observed downside closure move, floored at 5%; table below) or the 1500 bp sensitivity, both reported everywhere the stress level matters (D+coverage rows are labelled with the stress level). Coverage at or above 10000 bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases. A level counts as having opened the gate only if coverage is at or above the minimum at the window start in every scenario of the run (D-130); otherwise some scenarios would run capped at lltvBase and the boost would not have been tested throughout.
 
 Parameters that do not change a strategy's mechanics are applied without re-running it: the impact multiplier never re-runs D or D+coverage (the facility has no impact model) and the hedging cost only changes provider P&L. Single-cell tables use the reference cell of capacity 25% and discount 500 bp; the baselines do not depend on capacity or discount. Cost and exposure figures aggregate every scenario of the run (sum over sum); n/a means the strategy could not run on any scenario.
+
+### Stress calibration
+
+D+coverage's coverage is computed at a stress drop calibrated per asset: 1.5 x the worst observed downside closure move of the asset over the committed weekends and weeknights (the same downside measure as the stress tag, D-99: the worse of the Monday or next-open gap and the perp drawdown, downside only), floored at 500 bp and rounded up to a whole bp. The 15% drop of coverage.stress_drop_bp is kept as a sensitivity. The calibrated drop feeds the coverage computation only; the price paths are unchanged (D-130).
+
+| Asset | Calibrated stress drop (bp) | Worst downside move (ppm) | Closure | Worst move | Floored |
+| --- | --- | --- | --- | --- | --- |
+| TSLA | 1324 | 88260 | night TSLA 2026-07-22 | monday gap | no |
+| NVDA | 2006 | 133713 | night NVDA 2026-11-11 | perp drawdown | no |
+| META | 1713 | 114154 | night META 2026-07-29 | perp drawdown | no |
+| COIN | 1653 | 110188 | COIN 2026-11-13 | perp drawdown | no |
+| MSTR | 2207 | 147106 | MSTR 2026-11-13 | perp drawdown | no |
 
 ## 1. Borrower cost per dollar repaid
 
@@ -37,7 +49,8 @@ Borrower cost per dollar of debt repaid, in bp: the penalty over the debt repaid
 | E 24/7 continuous | 1x | 1363 | 989 | 810 | 638 | 471 |
 | E 24/7 continuous | 2x | 1363 | 989 | 810 | 638 | 471 |
 | D facility | n/a | 526 | 526 | 526 | 526 | 526 |
-| D+coverage gated facility | n/a | 526 | 526 | - | - | - |
+| D+coverage gated facility (calibrated stress) | n/a | 526 | 526 | - | - | - |
+| D+coverage gated facility (15% stress) | n/a | 526 | 526 | - | - | - |
 
 Facility borrower cost at the reference cell (capacity 25%, discount 500 bp): the commitment fees per dollar of debt across all borrowers of the market sit beside the per-fill discount cost; a headline cell is valid only if the cost including fees is below A's bonus (D-109).
 
@@ -48,26 +61,36 @@ Facility borrower cost at the reference cell (capacity 25%, discount 500 bp): th
 | D facility | 75% | 526 | 3 | 529 | 810 |
 | D facility | 80% | 526 | 3 | 529 | 638 |
 | D facility | 85% | 526 | 3 | 529 | 471 |
-| D+coverage gated facility | 60% | 526 | 4 | 530 | 1363 |
-| D+coverage gated facility | 70% | 526 | 4 | 530 | 989 |
-| D+coverage gated facility | 75% | 0 | 4 | 4 | 810 |
-| D+coverage gated facility | 80% | 0 | 4 | 4 | 638 |
-| D+coverage gated facility | 85% | 0 | 4 | 4 | 471 |
+| D+coverage gated facility (calibrated stress) | 60% | 526 | 4 | 530 | 1363 |
+| D+coverage gated facility (calibrated stress) | 70% | 526 | 4 | 530 | 989 |
+| D+coverage gated facility (calibrated stress) | 75% | 0 | 4 | 4 | 810 |
+| D+coverage gated facility (calibrated stress) | 80% | 0 | 4 | 4 | 638 |
+| D+coverage gated facility (calibrated stress) | 85% | 0 | 4 | 4 | 471 |
+| D+coverage gated facility (15% stress) | 60% | 526 | 4 | 530 | 1363 |
+| D+coverage gated facility (15% stress) | 70% | 526 | 4 | 530 | 989 |
+| D+coverage gated facility (15% stress) | 75% | 0 | 4 | 4 | 810 |
+| D+coverage gated facility (15% stress) | 80% | 0 | 4 | 4 | 638 |
+| D+coverage gated facility (15% stress) | 85% | 0 | 4 | 4 | 471 |
 
 Facility borrower cost including fees (bp) over the whole grid, one column per capacity and discount (capacity/discount):
 
-| Strategy | lltvBoost | 5% / 200 bp | 5% / 300 bp | 5% / 500 bp | 10% / 200 bp | 10% / 300 bp | 10% / 500 bp | 25% / 200 bp | 25% / 300 bp | 25% / 500 bp | 50% / 200 bp | 50% / 300 bp | 50% / 500 bp |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D facility | 60% | 204 | 309 | 526 | 205 | 310 | 527 | 208 | 313 | 530 | 213 | 318 | 535 |
-| D facility | 70% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 211 | 316 | 533 |
-| D facility | 75% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 211 | 316 | 533 |
-| D facility | 80% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 210 | 315 | 532 |
-| D facility | 85% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 210 | 315 | 532 |
-| D+coverage gated facility | 60% | 204 | 309 | 526 | 205 | 310 | 527 | 208 | 313 | 530 | 213 | 318 | 535 |
-| D+coverage gated facility | 70% | 215 | 317 | 527 | 209 | 313 | 527 | 208 | 313 | 530 | 212 | 317 | 534 |
-| D+coverage gated facility | 75% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 |
-| D+coverage gated facility | 80% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 |
-| D+coverage gated facility | 85% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 |
+| Strategy | lltvBoost | 5% / 200 bp | 5% / 300 bp | 5% / 500 bp | 10% / 200 bp | 10% / 300 bp | 10% / 500 bp | 25% / 200 bp | 25% / 300 bp | 25% / 500 bp | 50% / 200 bp | 50% / 300 bp | 50% / 500 bp | 75% (capital-heavy) / 200 bp | 75% (capital-heavy) / 300 bp | 75% (capital-heavy) / 500 bp | 100% (capital-heavy) / 200 bp | 100% (capital-heavy) / 300 bp | 100% (capital-heavy) / 500 bp | 150% (capital-heavy) / 200 bp | 150% (capital-heavy) / 300 bp | 150% (capital-heavy) / 500 bp |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D facility | 60% | 204 | 309 | 526 | 205 | 310 | 527 | 208 | 313 | 530 | 213 | 318 | 535 | 217 | 322 | 539 | 222 | 327 | 544 | 231 | 336 | 553 |
+| D facility | 70% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 211 | 316 | 533 | 215 | 320 | 537 | 219 | 324 | 541 | 227 | 332 | 549 |
+| D facility | 75% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 211 | 316 | 533 | 214 | 319 | 536 | 218 | 323 | 540 | 225 | 330 | 547 |
+| D facility | 80% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 210 | 315 | 532 | 214 | 319 | 536 | 217 | 322 | 539 | 224 | 329 | 546 |
+| D facility | 85% | 204 | 309 | 526 | 205 | 310 | 527 | 207 | 312 | 529 | 210 | 315 | 532 | 213 | 318 | 535 | 216 | 321 | 538 | 222 | 327 | 544 |
+| D+coverage gated facility (calibrated stress) | 60% | 204 | 309 | 526 | 205 | 310 | 527 | 208 | 313 | 530 | 213 | 318 | 535 | 217 | 322 | 539 | 222 | 327 | 544 | 231 | 336 | 553 |
+| D+coverage gated facility (calibrated stress) | 70% | 215 | 317 | 527 | 209 | 313 | 527 | 208 | 313 | 530 | 212 | 317 | 534 | 216 | 321 | 538 | 219 | 324 | 541 | 227 | 332 | 549 |
+| D+coverage gated facility (calibrated stress) | 75% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 218 | 323 | 540 | 225 | 330 | 547 |
+| D+coverage gated facility (calibrated stress) | 80% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 217 | 322 | 539 | 224 | 329 | 546 |
+| D+coverage gated facility (calibrated stress) | 85% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 216 | 321 | 538 | 222 | 327 | 544 |
+| D+coverage gated facility (15% stress) | 60% | 204 | 309 | 526 | 205 | 310 | 527 | 208 | 313 | 530 | 213 | 318 | 535 | 217 | 322 | 539 | 222 | 327 | 544 | 231 | 336 | 553 |
+| D+coverage gated facility (15% stress) | 70% | 215 | 317 | 527 | 209 | 313 | 527 | 208 | 313 | 530 | 212 | 317 | 534 | 216 | 321 | 538 | 219 | 324 | 541 | 227 | 332 | 549 |
+| D+coverage gated facility (15% stress) | 75% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 218 | 323 | 540 | 225 | 330 | 547 |
+| D+coverage gated facility (15% stress) | 80% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 217 | 322 | 539 | 224 | 329 | 546 |
+| D+coverage gated facility (15% stress) | 85% | 0 | 0 | 0 | 1 | 1 | 1 | 4 | 4 | 4 | 8 | 8 | 8 | 12 | 12 | 12 | 216 | 321 | 538 | 222 | 327 | 544 |
 
 ## 2. Unresolved exposure and worst LTV at the open
 
@@ -93,7 +116,8 @@ Unresolved exposure (USD-h):
 | E 24/7 continuous | 1x | 1729368125.00 | 2106327500.00 | 2284854375.00 | 2534324375.00 | 4226893750.00 |
 | E 24/7 continuous | 2x | 1729368125.00 | 3078085000.00 | 3413534375.00 | 3851881875.00 | 4226893750.00 |
 | D facility | n/a | 457550819.69 | 562329366.03 | 625418747.20 | 918213066.97 | 1074197579.42 |
-| D+coverage gated facility | n/a | 457550819.69 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | n/a | 457550819.69 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | n/a | 457550819.69 | 0.00 | 0.00 | 0.00 | 0.00 |
 
 Worst LTV at the open (bp):
 
@@ -115,31 +139,33 @@ Worst LTV at the open (bp):
 | E 24/7 continuous | 1x | 6902 | 8053 | 8628 | 9203 | 9779 |
 | E 24/7 continuous | 2x | 6902 | 8053 | 8628 | 9203 | 9779 |
 | D facility | n/a | 6355 | 7414 | 9375 | 10427 | 15000 |
-| D+coverage gated facility | n/a | 6355 | 0 | 0 | 0 | 0 |
+| D+coverage gated facility (calibrated stress) | n/a | 6355 | 0 | 0 | 0 | 0 |
+| D+coverage gated facility (15% stress) | n/a | 6355 | 0 | 0 | 0 | 0 |
 
 ## 3. Highest LLTV with zero bad debt
 
 The highest swept lltvBoost such that it and every lower swept lltvBoost have zero bad debt (zero over every scenario of the run), per strategy and capacity level. The baselines do not depend on the capacity, so their cells repeat; D and D+coverage are read at the 500 bp reference discount. "none" means bad debt already at the lowest lltvBoost.
 
-| Strategy | Impact | Capacity 5% | Capacity 10% | Capacity 25% | Capacity 50% |
-| --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.5x | 70% | 70% | 70% | 70% |
-| A frozen feed | 1x | 70% | 70% | 70% | 70% |
-| A frozen feed | 2x | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 0.5x | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 1x | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 2x | 70% | 70% | 70% | 70% |
-| B blocked until open | 0.5x | 70% | 70% | 70% | 70% |
-| B blocked until open | 1x | 70% | 70% | 70% | 70% |
-| B blocked until open | 2x | 70% | 70% | 70% | 70% |
-| C static LTV cap | 0.5x | 85% | 85% | 85% | 85% |
-| C static LTV cap | 1x | 85% | 85% | 85% | 85% |
-| C static LTV cap | 2x | 85% | 85% | 85% | 85% |
-| E 24/7 continuous | 0.5x | 70% | 70% | 70% | 70% |
-| E 24/7 continuous | 1x | 70% | 70% | 70% | 70% |
-| E 24/7 continuous | 2x | 70% | 70% | 70% | 70% |
-| D facility | n/a | 85% | 80% | 80% | 75% |
-| D+coverage gated facility | n/a | 85% | 85% | 85% | 85% |
+| Strategy | Impact | Capacity 5% | Capacity 10% | Capacity 25% | Capacity 50% | Capacity 75% (capital-heavy) | Capacity 100% (capital-heavy) | Capacity 150% (capital-heavy) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| A frozen feed | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| A frozen feed | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| A-partial restore-to-target | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| A-partial restore-to-target | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| A-partial restore-to-target | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| B blocked until open | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| B blocked until open | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| B blocked until open | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| C static LTV cap | 0.5x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
+| C static LTV cap | 1x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
+| C static LTV cap | 2x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
+| E 24/7 continuous | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| E 24/7 continuous | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| E 24/7 continuous | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
+| D facility | n/a | 85% | 80% | 80% | 75% | 75% | 75% | 75% |
+| D+coverage gated facility (calibrated stress) | n/a | 85% | 85% | 85% | 85% | 85% | 75% | 75% |
+| D+coverage gated facility (15% stress) | n/a | 85% | 85% | 85% | 85% | 85% | 75% | 75% |
 
 ## 4. Provider P&L after hedging
 
@@ -153,42 +179,107 @@ Facility providers, including fees:
 | D facility | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
 | D facility | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
 | D facility | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
+| D facility | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
+| D facility | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
+| D facility | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
 | D facility | 70% | 5% | 700125.18 | 537706.64 | 212869.57 | 1031446.05 | 870684.11 | 549160.23 | 1694084.52 | 1536635.78 | 1221738.29 |
 | D facility | 70% | 10% | 1245151.38 | 958170.01 | 384207.27 | 1848491.79 | 1561559.50 | 987694.91 | 3093994.52 | 2807033.80 | 2233112.35 |
 | D facility | 70% | 25% | 1012643.21 | 809493.18 | 403193.12 | 1467732.39 | 1260093.69 | 844816.29 | 2478216.52 | 2260188.17 | 1824131.48 |
 | D facility | 70% | 50% | 1186484.46 | 985540.72 | 583653.26 | 1635020.20 | 1429912.25 | 1019696.35 | 2621768.21 | 2407498.82 | 1978960.05 |
+| D facility | 70% | 75% (capital-heavy) | 1369608.89 | 1168667.27 | 766784.02 | 1818139.30 | 1613032.75 | 1202819.65 | 2804906.21 | 2590636.82 | 2162098.05 |
+| D facility | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
+| D facility | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
 | D facility | 75% | 5% | 700165.20 | 537743.22 | 212899.26 | 1031484.50 | 870719.12 | 549188.36 | 1694123.59 | 1536671.41 | 1221767.05 |
 | D facility | 75% | 10% | 1319716.80 | 1014481.56 | 404011.08 | 1957481.68 | 1652936.58 | 1043846.40 | 3260365.70 | 2957601.05 | 2352071.75 |
 | D facility | 75% | 25% | 1197472.24 | 949026.52 | 452135.08 | 1763057.91 | 1507668.68 | 996890.24 | 3009454.80 | 2740957.41 | 2203962.62 |
 | D facility | 75% | 50% | 1357790.26 | 1114914.11 | 629161.81 | 1908474.16 | 1659174.51 | 1160575.21 | 3141969.24 | 2878280.76 | 2350903.79 |
+| D facility | 75% | 75% (capital-heavy) | 1540749.08 | 1297878.11 | 812136.17 | 2091476.91 | 1842180.78 | 1343588.52 | 3325107.24 | 3061418.76 | 2534041.79 |
+| D facility | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
+| D facility | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
 | D facility | 80% | 5% | 699829.07 | 537431.56 | 212636.53 | 1031148.45 | 870407.53 | 548925.70 | 1693788.54 | 1536360.83 | 1221505.39 |
 | D facility | 80% | 10% | 1380344.24 | 1060231.12 | 420004.87 | 2050214.89 | 1730665.48 | 1091566.66 | 3387159.95 | 3072346.40 | 2442719.32 |
 | D facility | 80% | 25% | 1490510.60 | 1170293.31 | 529858.74 | 2231548.80 | 1900431.97 | 1238198.33 | 3919253.62 | 3564328.18 | 2854477.30 |
 | D facility | 80% | 50% | 1658901.00 | 1342267.47 | 709000.40 | 2393147.04 | 2065499.97 | 1410205.85 | 4081910.28 | 3728932.10 | 3022975.76 |
+| D facility | 80% | 75% (capital-heavy) | 1841990.25 | 1525326.04 | 891997.62 | 2576365.17 | 2248686.69 | 1593329.73 | 4265001.22 | 3912022.81 | 3206065.99 |
+| D facility | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
+| D facility | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
 | D facility | 85% | 5% | 700023.82 | 537614.21 | 212795.01 | 1031343.24 | 870590.23 | 549084.23 | 1693983.26 | 1536543.45 | 1221663.84 |
 | D facility | 85% | 10% | 1399282.99 | 1074529.45 | 425022.36 | 2061922.51 | 1740482.16 | 1097601.47 | 3387201.54 | 3072387.58 | 2442759.68 |
 | D facility | 85% | 25% | 1976296.21 | 1537108.74 | 658733.78 | 3014651.87 | 2556956.92 | 1641567.02 | 5485418.09 | 4981713.71 | 3974304.95 |
 | D facility | 85% | 50% | 2172499.74 | 1730105.15 | 845315.98 | 3237213.11 | 2773145.31 | 1845009.71 | 5788462.69 | 5273366.60 | 4243174.43 |
-| D+coverage gated facility | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
-| D+coverage gated facility | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
-| D+coverage gated facility | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
-| D+coverage gated facility | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
-| D+coverage gated facility | 70% | 5% | 43211.63 | 41688.03 | 38640.84 | 46222.74 | 44714.20 | 41697.11 | 52243.74 | 50765.30 | 47808.42 |
-| D+coverage gated facility | 70% | 10% | 85791.47 | 82797.93 | 76810.85 | 91812.55 | 88849.12 | 82922.25 | 103854.72 | 100951.50 | 95145.05 |
-| D+coverage gated facility | 70% | 25% | 202058.13 | 197447.14 | 188225.18 | 212320.59 | 207615.21 | 198204.44 | 234880.41 | 229967.25 | 220140.94 |
-| D+coverage gated facility | 70% | 50% | 385107.33 | 380499.77 | 371284.67 | 395392.04 | 390688.99 | 381282.88 | 418018.41 | 413105.25 | 403278.94 |
-| D+coverage gated facility | 75% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
-| D+coverage gated facility | 75% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
-| D+coverage gated facility | 75% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
-| D+coverage gated facility | 75% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
-| D+coverage gated facility | 80% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
-| D+coverage gated facility | 80% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
-| D+coverage gated facility | 80% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
-| D+coverage gated facility | 80% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
-| D+coverage gated facility | 85% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
-| D+coverage gated facility | 85% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
-| D+coverage gated facility | 85% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
-| D+coverage gated facility | 85% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D facility | 85% | 75% (capital-heavy) | 2352974.88 | 1911153.72 | 1027511.40 | 3413689.87 | 2950658.00 | 2024594.26 | 5958953.23 | 5445049.38 | 4417241.67 |
+| D facility | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
+| D facility | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
+| D+coverage gated facility (calibrated stress) | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
+| D+coverage gated facility (calibrated stress) | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
+| D+coverage gated facility (calibrated stress) | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
+| D+coverage gated facility (calibrated stress) | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
+| D+coverage gated facility (calibrated stress) | 70% | 5% | 43211.63 | 41688.03 | 38640.84 | 46222.74 | 44714.20 | 41697.11 | 52243.74 | 50765.30 | 47808.42 |
+| D+coverage gated facility (calibrated stress) | 70% | 10% | 85791.47 | 82797.93 | 76810.85 | 91812.55 | 88849.12 | 82922.25 | 103854.72 | 100951.50 | 95145.05 |
+| D+coverage gated facility (calibrated stress) | 70% | 25% | 202058.13 | 197447.14 | 188225.18 | 212320.59 | 207615.21 | 198204.44 | 234880.41 | 229967.25 | 220140.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 50% | 385107.33 | 380499.77 | 371284.67 | 395392.04 | 390688.99 | 381282.88 | 418018.41 | 413105.25 | 403278.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 568245.33 | 563637.77 | 554422.67 | 578530.04 | 573826.99 | 564420.88 | 601156.41 | 596243.25 | 586416.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
+| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
+| D+coverage gated facility (calibrated stress) | 75% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (calibrated stress) | 75% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (calibrated stress) | 75% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
+| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
+| D+coverage gated facility (calibrated stress) | 80% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (calibrated stress) | 80% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (calibrated stress) | 80% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
+| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
+| D+coverage gated facility (calibrated stress) | 85% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (calibrated stress) | 85% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (calibrated stress) | 85% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
+| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
+| D+coverage gated facility (15% stress) | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
+| D+coverage gated facility (15% stress) | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
+| D+coverage gated facility (15% stress) | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
+| D+coverage gated facility (15% stress) | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
+| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
+| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
+| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
+| D+coverage gated facility (15% stress) | 70% | 5% | 43211.63 | 41688.03 | 38640.84 | 46222.74 | 44714.20 | 41697.11 | 52243.74 | 50765.30 | 47808.42 |
+| D+coverage gated facility (15% stress) | 70% | 10% | 85791.47 | 82797.93 | 76810.85 | 91812.55 | 88849.12 | 82922.25 | 103854.72 | 100951.50 | 95145.05 |
+| D+coverage gated facility (15% stress) | 70% | 25% | 202058.13 | 197447.14 | 188225.18 | 212320.59 | 207615.21 | 198204.44 | 234880.41 | 229967.25 | 220140.94 |
+| D+coverage gated facility (15% stress) | 70% | 50% | 385107.33 | 380499.77 | 371284.67 | 395392.04 | 390688.99 | 381282.88 | 418018.41 | 413105.25 | 403278.94 |
+| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 568245.33 | 563637.77 | 554422.67 | 578530.04 | 573826.99 | 564420.88 | 601156.41 | 596243.25 | 586416.94 |
+| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
+| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
+| D+coverage gated facility (15% stress) | 75% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (15% stress) | 75% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (15% stress) | 75% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (15% stress) | 75% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
+| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
+| D+coverage gated facility (15% stress) | 80% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (15% stress) | 80% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (15% stress) | 80% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (15% stress) | 80% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (15% stress) | 80% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
+| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
+| D+coverage gated facility (15% stress) | 85% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
+| D+coverage gated facility (15% stress) | 85% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
+| D+coverage gated facility (15% stress) | 85% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
+| D+coverage gated facility (15% stress) | 85% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
+| D+coverage gated facility (15% stress) | 85% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
+| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
+| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
 
 Facility providers, excluding fees:
 
@@ -198,42 +289,107 @@ Facility providers, excluding fees:
 | D facility | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
 | D facility | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
 | D facility | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D facility | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D facility | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D facility | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
 | D facility | 70% | 5% | 663472.58 | 501054.04 | 176216.97 | 994793.45 | 834031.51 | 512507.63 | 1657431.92 | 1499983.18 | 1185085.69 |
 | D facility | 70% | 10% | 1171871.18 | 884889.81 | 310927.07 | 1775211.59 | 1488279.30 | 914414.71 | 3020714.32 | 2733753.60 | 2159832.15 |
 | D facility | 70% | 25% | 829480.21 | 626330.18 | 220030.12 | 1284569.39 | 1076930.69 | 661653.29 | 2295053.52 | 2077025.17 | 1640968.48 |
 | D facility | 70% | 50% | 820183.46 | 619239.72 | 217352.26 | 1268719.20 | 1063611.25 | 653395.35 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D facility | 70% | 75% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D facility | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D facility | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
 | D facility | 75% | 5% | 663512.60 | 501090.62 | 176246.66 | 994831.90 | 834066.52 | 512535.76 | 1657470.99 | 1500018.81 | 1185114.45 |
 | D facility | 75% | 10% | 1246436.60 | 941201.36 | 330730.88 | 1884201.48 | 1579656.38 | 970566.20 | 3187085.50 | 2884320.85 | 2278791.55 |
 | D facility | 75% | 25% | 1014309.24 | 765863.52 | 268972.08 | 1579894.91 | 1324505.68 | 813727.24 | 2826291.80 | 2557794.41 | 2020799.62 |
 | D facility | 75% | 50% | 991489.26 | 748613.11 | 262860.81 | 1542173.16 | 1292873.51 | 794274.21 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D facility | 75% | 75% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D facility | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D facility | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
 | D facility | 80% | 5% | 663176.47 | 500778.96 | 175983.93 | 994495.85 | 833754.93 | 512273.10 | 1657135.94 | 1499708.23 | 1184852.79 |
 | D facility | 80% | 10% | 1307064.04 | 986950.92 | 346724.67 | 1976934.69 | 1657385.28 | 1018286.46 | 3313879.75 | 2999066.20 | 2369439.12 |
 | D facility | 80% | 25% | 1307347.60 | 987130.31 | 346695.74 | 2048385.80 | 1717268.97 | 1055035.33 | 3736090.62 | 3381165.18 | 2671314.30 |
 | D facility | 80% | 50% | 1292600.00 | 975966.47 | 342699.40 | 2026846.04 | 1699198.97 | 1043904.85 | 3715609.28 | 3362631.10 | 2656674.76 |
+| D facility | 80% | 75% (capital-heavy) | 1292551.25 | 975887.04 | 342558.62 | 2026926.17 | 1699247.69 | 1043890.73 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D facility | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D facility | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
 | D facility | 85% | 5% | 663371.22 | 500961.61 | 176142.41 | 994690.64 | 833937.63 | 512431.63 | 1657330.66 | 1499890.85 | 1185011.24 |
 | D facility | 85% | 10% | 1326002.79 | 1001249.25 | 351742.16 | 1988642.31 | 1667201.96 | 1024321.27 | 3313921.34 | 2999107.38 | 2369479.48 |
 | D facility | 85% | 25% | 1793133.21 | 1353945.74 | 475570.78 | 2831488.87 | 2373793.92 | 1458404.02 | 5302255.09 | 4798550.71 | 3791141.95 |
 | D facility | 85% | 50% | 1806198.74 | 1363804.15 | 479014.98 | 2870912.11 | 2406844.31 | 1478708.71 | 5422161.69 | 4907065.60 | 3876873.43 |
-| D+coverage gated facility | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
-| D+coverage gated facility | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
-| D+coverage gated facility | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
-| D+coverage gated facility | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility | 70% | 5% | 6559.03 | 5035.43 | 1988.24 | 9570.14 | 8061.60 | 5044.51 | 15591.14 | 14112.70 | 11155.82 |
-| D+coverage gated facility | 70% | 10% | 12511.27 | 9517.73 | 3530.65 | 18532.35 | 15568.92 | 9642.05 | 30574.52 | 27671.30 | 21864.84 |
-| D+coverage gated facility | 70% | 25% | 18895.13 | 14284.14 | 5062.18 | 29157.59 | 24452.21 | 15041.44 | 51717.41 | 46804.25 | 36977.94 |
-| D+coverage gated facility | 70% | 50% | 18806.33 | 14198.77 | 4983.67 | 29091.04 | 24387.99 | 14981.88 | 51717.41 | 46804.25 | 36977.94 |
-| D+coverage gated facility | 75% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 75% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 75% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 75% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 80% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 80% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 80% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 80% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 85% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 85% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 85% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 85% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D facility | 85% | 75% (capital-heavy) | 1803535.88 | 1361714.72 | 478072.40 | 2864250.87 | 2401219.00 | 1475155.26 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D facility | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D facility | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D+coverage gated facility (calibrated stress) | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
+| D+coverage gated facility (calibrated stress) | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
+| D+coverage gated facility (calibrated stress) | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
+| D+coverage gated facility (calibrated stress) | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (calibrated stress) | 70% | 5% | 6559.03 | 5035.43 | 1988.24 | 9570.14 | 8061.60 | 5044.51 | 15591.14 | 14112.70 | 11155.82 |
+| D+coverage gated facility (calibrated stress) | 70% | 10% | 12511.27 | 9517.73 | 3530.65 | 18532.35 | 15568.92 | 9642.05 | 30574.52 | 27671.30 | 21864.84 |
+| D+coverage gated facility (calibrated stress) | 70% | 25% | 18895.13 | 14284.14 | 5062.18 | 29157.59 | 24452.21 | 15041.44 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 50% | 18806.33 | 14198.77 | 4983.67 | 29091.04 | 24387.99 | 14981.88 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 18806.33 | 14198.77 | 4983.67 | 29091.04 | 24387.99 | 14981.88 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (calibrated stress) | 75% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (calibrated stress) | 80% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (calibrated stress) | 85% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D+coverage gated facility (15% stress) | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
+| D+coverage gated facility (15% stress) | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
+| D+coverage gated facility (15% stress) | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
+| D+coverage gated facility (15% stress) | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (15% stress) | 70% | 5% | 6559.03 | 5035.43 | 1988.24 | 9570.14 | 8061.60 | 5044.51 | 15591.14 | 14112.70 | 11155.82 |
+| D+coverage gated facility (15% stress) | 70% | 10% | 12511.27 | 9517.73 | 3530.65 | 18532.35 | 15568.92 | 9642.05 | 30574.52 | 27671.30 | 21864.84 |
+| D+coverage gated facility (15% stress) | 70% | 25% | 18895.13 | 14284.14 | 5062.18 | 29157.59 | 24452.21 | 15041.44 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (15% stress) | 70% | 50% | 18806.33 | 14198.77 | 4983.67 | 29091.04 | 24387.99 | 14981.88 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 18806.33 | 14198.77 | 4983.67 | 29091.04 | 24387.99 | 14981.88 | 51717.41 | 46804.25 | 36977.94 |
+| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (15% stress) | 75% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (15% stress) | 80% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 80% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 80% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 80% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 80% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (15% stress) | 85% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
 
 Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L after hedging:
 
@@ -267,154 +423,474 @@ Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L
 
 ## 5. Coverage and residual risk
 
-Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity 5%/10%/25%/50% (a * marks a value below the minimum of 10000 bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset.
+Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity 5% / 10% / 25% / 50% / 75% (capital-heavy) / 100% (capital-heavy) / 150% (capital-heavy) (a * marks a value below the minimum of 10000 bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset. One table per stress level: the asset's calibrated drop (table in the introduction) and the 15% sensitivity.
+
+Coverage at the calibrated stress:
 
 | Scenario | lltvBoost 60% | lltvBoost 70% | lltvBoost 75% | lltvBoost 80% | lltvBoost 85% |
 | --- | --- | --- | --- | --- | --- |
-| COIN 2025-11-28 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| MSTR 2025-11-28 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| COIN 2026-01-16 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| META 2026-01-16 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| MSTR 2026-01-16 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| NVDA 2026-01-16 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| TSLA 2026-01-16 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| COIN 2026-01-30 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| META 2026-01-30 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-01-30 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| NVDA 2026-01-30 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| TSLA 2026-01-30 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| COIN 2026-02-06 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| MSTR 2026-02-06 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| COIN 2026-03-06 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-03-06 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| COIN 2026-04-17 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-04-17 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| COIN 2026-05-15 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| MSTR 2026-05-15 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| COIN 2026-05-29 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| MSTR 2026-05-29 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-07-02 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| COIN 2026-11-06 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-11-06 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| NVDA 2026-11-06 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| COIN 2026-11-13 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| MSTR 2026-11-13 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| NVDA 2026-11-13 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| COIN 2026-11-20 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| MSTR 2026-11-20 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night META 2025-10-29 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2025-11-06 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-02-04 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-02-04 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night META 2026-02-05 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night MSTR 2026-02-05 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-03-02 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-03-02 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night NVDA 2026-03-02 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night TSLA 2026-03-02 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night META 2026-04-29 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-05-05 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-05-07 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-06-03 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-06-03 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night COIN 2026-06-22 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night MSTR 2026-06-22 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night NVDA 2026-06-22 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night TSLA 2026-06-22 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-06-29 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-06-29 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night COIN 2026-07-07 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-07-07 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-07-22 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night TSLA 2026-07-22 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night META 2026-07-29 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night COIN 2026-07-30 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night COIN 2026-09-03 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-09-03 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night TSLA 2026-09-03 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night COIN 2026-09-14 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-09-14 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-10-21 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night META 2026-10-21 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night MSTR 2026-10-21 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night TSLA 2026-10-21 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-10-29 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night MSTR 2026-10-29 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night NVDA 2026-10-29 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night COIN 2026-11-03 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night MSTR 2026-11-03 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night TSLA 2026-11-03 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-11-11 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-11-11 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night NVDA 2026-11-11 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night COIN 2026-11-23 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night MSTR 2026-11-23 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night NVDA 2026-11-23 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night COIN 2026-11-24 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| night MSTR 2026-11-24 | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| night NVDA 2026-11-24 | 624* / 1249* / 3124* / 6249* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* | 499* / 999* / 2499* / 4999* |
-| night TSLA 2026-11-24 | 624* / 1250* / 3124* / 6250* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* | 499* / 1000* / 2499* / 5000* |
-| moderate_shock | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
-| severe_shock | 625* / 1250* / 3125* / 6250* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* | 500* / 1000* / 2500* / 5000* |
+| COIN 2025-11-28 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2025-11-28 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-01-16 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| META 2026-01-16 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-01-16 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-01-16 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| TSLA 2026-01-16 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-01-30 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| META 2026-01-30 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-01-30 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-01-30 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| TSLA 2026-01-30 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-02-06 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-02-06 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-03-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-03-06 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-04-17 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-04-17 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| COIN 2026-05-15 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-05-15 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-05-29 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| MSTR 2026-05-29 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-07-02 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-11-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-11-06 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-11-06 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| COIN 2026-11-13 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-11-13 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| NVDA 2026-11-13 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-11-20 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-11-20 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2025-10-29 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2025-11-06 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-02-04 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-02-04 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-02-05 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night MSTR 2026-02-05 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-03-02 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-03-02 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-03-02 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night TSLA 2026-03-02 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-04-29 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-05-05 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-05-07 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-06-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-06-03 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-06-22 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-06-22 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-06-22 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night TSLA 2026-06-22 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-06-29 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-06-29 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-07-07 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-07-07 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-07-22 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-07-22 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night META 2026-07-29 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night COIN 2026-07-30 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-09-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-09-03 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night TSLA 2026-09-03 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-09-14 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-09-14 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-10-21 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-10-21 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-10-21 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-10-21 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-10-29 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-10-29 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night NVDA 2026-10-29 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-11-03 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night MSTR 2026-11-03 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-11-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-11-11 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-11-11 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-11-11 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night COIN 2026-11-23 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-11-23 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night NVDA 2026-11-23 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-11-24 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-11-24 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-11-24 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night TSLA 2026-11-24 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| moderate_shock | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| severe_shock | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
 
-Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the 500 bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions).
+Coverage at the 15% stress:
 
-| lltvBoost | Capacity | Scenarios below the minimum | Bad debt (USD) | Unresolved exposure (USD-h) | Worst LTV at the open (bp) | D+coverage bad debt (USD) | D+coverage unresolved exposure (USD-h) | D+coverage worst LTV at the open (bp) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 60% | 5% | 82 | 0.00 | 1400298125.00 | 6902 | 0.00 | 1400298125.00 | 6902 |
-| 60% | 10% | 82 | 0.00 | 589131875.00 | 6679 | 0.00 | 589131875.00 | 6679 |
-| 60% | 25% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
-| 60% | 50% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
-| 70% | 5% | 82 | 0.00 | 1736939800.00 | 8625 | 0.00 | 0.00 | 0 |
-| 70% | 10% | 82 | 0.00 | 777856035.90 | 7793 | 0.00 | 0.00 | 0 |
-| 70% | 25% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
-| 70% | 50% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
-| 75% | 5% | 82 | 0.00 | 1973115600.00 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 10% | 82 | 0.00 | 1032466226.12 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 25% | 82 | 0.00 | 625418747.20 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 50% | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
-| 80% | 5% | 82 | 0.00 | 2383662549.67 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 10% | 82 | 0.00 | 1608739427.02 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 25% | 82 | 0.00 | 918213066.97 | 10427 | 0.00 | 0.00 | 0 |
-| 80% | 50% | 82 | 367.50 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
-| 85% | 5% | 82 | 0.00 | 2896133035.72 | 13125 | 0.00 | 0.00 | 0 |
-| 85% | 10% | 82 | 400.00 | 2248410845.36 | 10625 | 0.00 | 0.00 | 0 |
-| 85% | 25% | 82 | 353.33 | 1074197579.42 | 15000 | 0.00 | 0.00 | 0 |
-| 85% | 50% | 82 | 1653.33 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| Scenario | lltvBoost 60% | lltvBoost 70% | lltvBoost 75% | lltvBoost 80% | lltvBoost 85% |
+| --- | --- | --- | --- | --- | --- |
+| COIN 2025-11-28 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2025-11-28 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-01-16 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| META 2026-01-16 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-01-16 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-01-16 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| TSLA 2026-01-16 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-01-30 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| META 2026-01-30 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-01-30 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-01-30 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| TSLA 2026-01-30 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-02-06 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-02-06 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-03-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-03-06 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| COIN 2026-04-17 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-04-17 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| COIN 2026-05-15 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-05-15 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-05-29 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| MSTR 2026-05-29 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-07-02 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-11-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-11-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| NVDA 2026-11-06 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| COIN 2026-11-13 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| MSTR 2026-11-13 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| NVDA 2026-11-13 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| COIN 2026-11-20 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| MSTR 2026-11-20 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2025-10-29 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2025-11-06 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-02-04 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-02-04 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-02-05 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night MSTR 2026-02-05 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-03-02 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-03-02 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-03-02 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night TSLA 2026-03-02 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-04-29 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-05-05 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-05-07 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-06-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-06-03 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-06-22 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-06-22 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-06-22 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night TSLA 2026-06-22 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-06-29 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-06-29 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-07-07 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-07-07 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-07-22 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-07-22 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night META 2026-07-29 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night COIN 2026-07-30 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-09-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-09-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night TSLA 2026-09-03 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-09-14 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-09-14 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-10-21 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night META 2026-10-21 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-10-21 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-10-21 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-10-29 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-10-29 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night NVDA 2026-10-29 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night COIN 2026-11-03 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night MSTR 2026-11-03 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night TSLA 2026-11-03 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-11-11 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-11-11 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-11-11 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night COIN 2026-11-23 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night MSTR 2026-11-23 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night NVDA 2026-11-23 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night COIN 2026-11-24 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| night MSTR 2026-11-24 | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| night NVDA 2026-11-24 | 624* / 1249* / 3124* / 6249* / 9374* / 12500 / 18749 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 | 499* / 999* / 2499* / 4999* / 7499* / 10000 / 14999 |
+| night TSLA 2026-11-24 | 624* / 1250* / 3124* / 6250* / 9374* / 12500 / 18750 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 | 499* / 1000* / 2499* / 5000* / 7499* / 10000 / 15000 |
+| moderate_shock | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+| severe_shock | 625* / 1250* / 3125* / 6250* / 9375* / 12500 / 18750 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 | 500* / 1000* / 2500* / 5000* / 7500* / 10000 / 15000 |
+
+Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the 500 bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions). One row per stress level.
+
+| lltvBoost | Capacity | Stress | Scenarios below the minimum | Bad debt (USD) | Unresolved exposure (USD-h) | Worst LTV at the open (bp) | D+coverage bad debt (USD) | D+coverage unresolved exposure (USD-h) | D+coverage worst LTV at the open (bp) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 60% | 5% | calibrated | 82 | 0.00 | 1400298125.00 | 6902 | 0.00 | 1400298125.00 | 6902 |
+| 60% | 5% | 15% | 82 | 0.00 | 1400298125.00 | 6902 | 0.00 | 1400298125.00 | 6902 |
+| 60% | 10% | calibrated | 82 | 0.00 | 589131875.00 | 6679 | 0.00 | 589131875.00 | 6679 |
+| 60% | 10% | 15% | 82 | 0.00 | 589131875.00 | 6679 | 0.00 | 589131875.00 | 6679 |
+| 60% | 25% | calibrated | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 25% | 15% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 50% | calibrated | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 50% | 15% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 75% (capital-heavy) | calibrated | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 75% (capital-heavy) | 15% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 60% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 60% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 60% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 70% | 5% | calibrated | 82 | 0.00 | 1736939800.00 | 8625 | 0.00 | 0.00 | 0 |
+| 70% | 5% | 15% | 82 | 0.00 | 1736939800.00 | 8625 | 0.00 | 0.00 | 0 |
+| 70% | 10% | calibrated | 82 | 0.00 | 777856035.90 | 7793 | 0.00 | 0.00 | 0 |
+| 70% | 10% | 15% | 82 | 0.00 | 777856035.90 | 7793 | 0.00 | 0.00 | 0 |
+| 70% | 25% | calibrated | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 25% | 15% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 50% | calibrated | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 50% | 15% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 75% (capital-heavy) | calibrated | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 75% (capital-heavy) | 15% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 70% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 70% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 70% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 75% | 5% | calibrated | 82 | 0.00 | 1973115600.00 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 5% | 15% | 82 | 0.00 | 1973115600.00 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 10% | calibrated | 82 | 0.00 | 1032466226.12 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 10% | 15% | 82 | 0.00 | 1032466226.12 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 25% | calibrated | 82 | 0.00 | 625418747.20 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 25% | 15% | 82 | 0.00 | 625418747.20 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 50% | calibrated | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
+| 75% | 50% | 15% | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
+| 75% | 75% (capital-heavy) | calibrated | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
+| 75% | 75% (capital-heavy) | 15% | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
+| 75% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 75% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 75% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 75% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 80% | 5% | calibrated | 82 | 0.00 | 2383662549.67 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 5% | 15% | 82 | 0.00 | 2383662549.67 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 10% | calibrated | 82 | 0.00 | 1608739427.02 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 10% | 15% | 82 | 0.00 | 1608739427.02 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 25% | calibrated | 82 | 0.00 | 918213066.97 | 10427 | 0.00 | 0.00 | 0 |
+| 80% | 25% | 15% | 82 | 0.00 | 918213066.97 | 10427 | 0.00 | 0.00 | 0 |
+| 80% | 50% | calibrated | 82 | 367.50 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 50% | 15% | 82 | 367.50 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 75% (capital-heavy) | calibrated | 82 | 320.00 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 75% (capital-heavy) | 15% | 82 | 320.00 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 80% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 80% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 80% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 85% | 5% | calibrated | 82 | 0.00 | 2896133035.72 | 13125 | 0.00 | 0.00 | 0 |
+| 85% | 5% | 15% | 82 | 0.00 | 2896133035.72 | 13125 | 0.00 | 0.00 | 0 |
+| 85% | 10% | calibrated | 82 | 400.00 | 2248410845.36 | 10625 | 0.00 | 0.00 | 0 |
+| 85% | 10% | 15% | 82 | 400.00 | 2248410845.36 | 10625 | 0.00 | 0.00 | 0 |
+| 85% | 25% | calibrated | 82 | 353.33 | 1074197579.42 | 15000 | 0.00 | 0.00 | 0 |
+| 85% | 25% | 15% | 82 | 353.33 | 1074197579.42 | 15000 | 0.00 | 0.00 | 0 |
+| 85% | 50% | calibrated | 82 | 1653.33 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 50% | 15% | 82 | 1653.33 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 75% (capital-heavy) | calibrated | 82 | 1560.00 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 75% (capital-heavy) | 15% | 82 | 1560.00 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 85% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
+| 85% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
+| 85% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 
 ## 6. Summary: headline result
 
-For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run; the column below) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable" means no lltvBoost qualifies at any swept discount.
+The headline of the benchmark is the required capacity: for each lltvBoost, how much committed capacity the facility needs before that lltvBoost is safe and affordable. A cell counts only if the coverage gate actually opened at that capacity (D-130): without the gate the book runs capped at lltvBase and a result says nothing about the boost. Subsections: required capacity, the same search per capacity level, the analytic model against the simulation, the 1 - d line and the method.
 
-| Capacity | Headline lltvBoost | Discount (bp) | A's bonus (bp) | Borrower cost incl. fees (bp) | Provider P&L 0 bp | Provider P&L 50 bp | Provider P&L 150 bp | P&L excl. fees (50 bp) | Worst scenario P&L (50 bp) | Marks |
+### Required capacity
+
+Rows: lltvBoost above lltvBase. Columns: the stress level of D+coverage's coverage computation (the asset's calibrated drop, and 15%). Each cell is the lowest capacity level at which (1) the coverage gate opened (coverage at or above 10000 bp at the window start in every scenario) AND (2) D+coverage has zero bad debt over every scenario AND (3) the aggregate provider P&L is positive at 50 bp hedging AND (4) D's borrower cost including fees is below A's bonus at that LLTV; with the qualifying discount (the lowest that qualifies), the share of scenarios in which the gate opened at that level, and the marks: fee-dependent when the provider P&L excluding fees is zero or negative, fragile when the worst single scenario is negative. "not achievable" means no swept capacity level qualifies. Levels from 75% are capital-heavy: the providers commit most or all of the asset's collateral value.
+
+| lltvBoost | Calibrated stress | 15% stress |
+| --- | --- | --- |
+| 70% | 100% (capital-heavy), discount 200 bp, gate open in 100% of scenarios | 100% (capital-heavy), discount 200 bp, gate open in 100% of scenarios |
+| 75% | 100% (capital-heavy), discount 200 bp, gate open in 100% of scenarios | 100% (capital-heavy), discount 200 bp, gate open in 100% of scenarios |
+| 80% | not achievable | not achievable |
+| 85% | not achievable | not achievable |
+
+Figures of the qualifying cells (provider P&L in USD, aggregated over every scenario; borrower cost and A's bonus in bp):
+
+- lltvBoost 70%, calibrated stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 219 bp against A's bonus 989 bp; provider P&L 0 bp 1552746.89, 50 bp 1351805.27, 150 bp 949922.02; excluding fees (50 bp) 619228.27; worst scenario 47.36 (moderate_shock); marks: -
+- lltvBoost 70%, 15% stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 219 bp against A's bonus 989 bp; provider P&L 0 bp 1552746.89, 50 bp 1351805.27, 150 bp 949922.02; excluding fees (50 bp) 619228.27; worst scenario 47.36 (moderate_shock); marks: -
+- lltvBoost 75%, calibrated stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 218 bp against A's bonus 810 bp; provider P&L 0 bp 1723887.08, 50 bp 1481016.11, 150 bp 995274.17; excluding fees (50 bp) 748439.11; worst scenario 53.45 (moderate_shock); marks: -
+- lltvBoost 75%, 15% stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 218 bp against A's bonus 810 bp; provider P&L 0 bp 1723887.08, 50 bp 1481016.11, 150 bp 995274.17; excluding fees (50 bp) 748439.11; worst scenario 53.45 (moderate_shock); marks: -
+
+Share of scenarios in which the gate opened (coverage at or above the minimum at the window start), per capacity level, stress level and lltvBoost:
+
+| Capacity | calibrated / 60% | calibrated / 70% | calibrated / 75% | calibrated / 80% | calibrated / 85% | 15% / 60% | 15% / 70% | 15% / 75% | 15% / 80% | 15% / 85% |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 5% | 85% | 200 | 471 | 204 | 36652.60 | 36652.60 | 36652.60 | 0.00 | 10.60 (moderate_shock) | fee-dependent |
-| 10% | 85% | 200 | 471 | 205 | 73280.20 | 73280.20 | 73280.20 | 0.00 | 11.20 (moderate_shock) | fee-dependent |
-| 25% | 85% | 200 | 471 | 207 | 183163.00 | 183163.00 | 183163.00 | 0.00 | 13.00 (moderate_shock) | fee-dependent |
-| 50% | 85% | 200 | 471 | 210 | 366301.00 | 366301.00 | 366301.00 | 0.00 | 16.00 (moderate_shock) | fee-dependent |
+| 5% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 10% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 25% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 50% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 75% (capital-heavy) | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 100% (capital-heavy) | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| 150% (capital-heavy) | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 
-Why each cell qualifies or not, per discount (bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
+### Headline by capacity level
 
-- lltvBoost 60%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 60%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 60%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 60%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 70%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 70%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 70%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 70%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 75%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 75%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 75%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 75%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 80%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 80%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 80%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 80%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: ok
-- lltvBoost 85%, capacity 5%: 200 bp: ok; 300 bp: ok; 500 bp: cost
-- lltvBoost 85%, capacity 10%: 200 bp: ok; 300 bp: ok; 500 bp: cost
-- lltvBoost 85%, capacity 25%: 200 bp: ok; 300 bp: ok; 500 bp: cost
-- lltvBoost 85%, capacity 50%: 200 bp: ok; 300 bp: ok; 500 bp: cost
+For each capacity level and stress level, the highest lltvBoost at which the coverage gate opened (coverage at or above the minimum at the window start in every scenario) AND D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable: coverage gate never opened" means the gate did not open at any swept lltvBoost, so no cell can count; "not achievable" means the gate opened somewhere but no lltvBoost qualifies at any swept discount.
+
+| Capacity | Stress | Headline lltvBoost | Discount (bp) | A's bonus (bp) | Borrower cost incl. fees (bp) | Provider P&L 0 bp | Provider P&L 50 bp | Provider P&L 150 bp | P&L excl. fees (50 bp) | Worst scenario P&L (50 bp) | Marks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 5% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 10% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 10% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 25% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 25% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 50% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 50% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 75% (capital-heavy) | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 75% (capital-heavy) | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 100% (capital-heavy) | calibrated | 75% | 200 | 810 | 218 | 1723887.08 | 1481016.11 | 995274.17 | 748439.11 | 53.45 (moderate_shock) | - |
+| 100% (capital-heavy) | 15% | 75% | 200 | 810 | 218 | 1723887.08 | 1481016.11 | 995274.17 | 748439.11 | 53.45 (moderate_shock) | - |
+| 150% (capital-heavy) | calibrated | 75% | 200 | 810 | 225 | 2090163.08 | 1847292.11 | 1361550.17 | 748439.11 | 59.45 (moderate_shock) | - |
+| 150% (capital-heavy) | 15% | 75% | 200 | 810 | 225 | 2090163.08 | 1847292.11 | 1361550.17 | 748439.11 | 59.45 (moderate_shock) | - |
+
+Why each cell qualifies or not, per discount (gate = the coverage gate did not open in every scenario, with the number of scenarios where it did; bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
+
+- lltvBoost 60%, capacity 5%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 5%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 10%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 10%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 25%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 25%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 50%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 50%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 75% (capital-heavy), calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 75% (capital-heavy), 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 60%, capacity 100% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 60%, capacity 100% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 60%, capacity 150% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 60%, capacity 150% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 70%, capacity 5%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 5%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 10%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 10%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 25%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 25%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 50%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 50%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 75% (capital-heavy), calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 75% (capital-heavy), 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 70%, capacity 100% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 70%, capacity 100% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 70%, capacity 150% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 70%, capacity 150% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 75%, capacity 5%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 5%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 10%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 10%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 25%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 25%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 50%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 50%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 75% (capital-heavy), calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 75% (capital-heavy), 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 75%, capacity 100% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 75%, capacity 100% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 75%, capacity 150% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 75%, capacity 150% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: ok; 300 bp: ok; 500 bp: ok
+- lltvBoost 80%, capacity 5%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 5%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 10%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 10%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 25%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 25%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 50%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 50%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 75% (capital-heavy), calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 75% (capital-heavy), 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate
+- lltvBoost 80%, capacity 100% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt
+- lltvBoost 80%, capacity 100% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt
+- lltvBoost 80%, capacity 150% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt
+- lltvBoost 80%, capacity 150% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt
+- lltvBoost 85%, capacity 5%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 5%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 10%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 10%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 25%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 25%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 50%, calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 50%, 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 75% (capital-heavy), calibrated stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 75% (capital-heavy), 15% stress: gate open in 0 of 82 scenarios; 200 bp: gate; 300 bp: gate; 500 bp: gate+cost
+- lltvBoost 85%, capacity 100% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt+cost
+- lltvBoost 85%, capacity 100% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt+cost
+- lltvBoost 85%, capacity 150% (capital-heavy), calibrated stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt+cost
+- lltvBoost 85%, capacity 150% (capital-heavy), 15% stress: gate open in 82 of 82 scenarios; 200 bp: bad debt; 300 bp: bad debt; 500 bp: bad debt+cost
+
+### Analytic vs simulated required capacity
+
+Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the venue discount cap of that lltvBoost (10000 - (lltvBoost - 500 bp) - 1 bp at most). Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). Both agree to within the rounding of the book.
+
+| LLTV | Stress | Asset | Stress drop (bp) | Analytic required capacity (bp) | Simulated required capacity (bp) | Difference (bp) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 60% | calibrated | TSLA | 1324 | 8000 | 8000 | 0 |
+| 60% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 60% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 60% | calibrated | COIN | 1653 | 8000 | 8000 | 0 |
+| 60% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 60% | 15% | TSLA | 1500 | 8000 | 8000 | 0 |
+| 60% | 15% | NVDA | 1500 | 8000 | 8000 | 0 |
+| 60% | 15% | META | 1500 | 8000 | 8000 | 0 |
+| 60% | 15% | COIN | 1500 | 8000 | 8000 | 0 |
+| 60% | 15% | MSTR | 1500 | 8000 | 8000 | 0 |
+| 70% | calibrated | TSLA | 1324 | 8000 | 8000 | 0 |
+| 70% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 70% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 70% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 70% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 70% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 70% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 70% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 70% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 70% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+| 75% | calibrated | TSLA | 1324 | 8000 | 8000 | 0 |
+| 75% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 75% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 75% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 75% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 75% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+| 80% | calibrated | TSLA | 1324 | 10000 | 10000 | 0 |
+| 80% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 80% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 80% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 80% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 80% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 80% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 80% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 80% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 80% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+| 85% | calibrated | TSLA | 1324 | 10000 | 10000 | 0 |
+| 85% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 85% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 85% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 85% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 85% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+
+### The 1 - d line
+
+A fill at discount d sells collateral worth c for c(1-d) of debt. The position's LTV falls only while debt / collateral value is below 1 - d: at or above the line 1 - d a fill cannot improve health, it raises the LTV. The line is a property of the discount, not of the market. The last column is the instant price drop that takes a position sitting exactly at lltvBoost 85% onto the line, 1 - L / (1 - d) rounded up.
+
+| Discount (bp) | 1 - d line (bp) | 1 - d line (LTV) | Drop from lltvBoost 85% to the line (bp) | Beyond the 15% stress drop |
+| --- | --- | --- | --- | --- |
+| 200 | 9800 | 98% | 1327 | yes |
+| 300 | 9700 | 97% | 1238 | yes |
+| 500 | 9500 | 95% | 1053 | yes |
+
+For lltvBoost 85% every tested discount has its line within the 15% stress drop: a position at the threshold that is hit by the stress drop is on or past the line, where no fill can improve its health, and the stress sale of that position is its whole collateral (method section: the restore quantity reaches 100% exactly when the LTV after the drop is at or above the line).
+
+### Method: the stress sale
+
+For a position at LTV L (debt over collateral value before the drop) in a market with liquidation threshold LLTV, an instant price drop x, a restore target T = LLTV - 500 bp (liquidation.target_buffer_bp) and a sale filled at discount d, the proceeds needed to bring it back to T, as a share of the pre-drop collateral value, are
+
+    proceeds = (L - T(1-x)) / (1 - T/(1-d))
+
+(selling collateral worth c at the discount repays c(1-d) of the debt; solve (L - proceeds) / ((1-x) - proceeds/(1-d)) = T). The proceeds are capped at the debt (D-28). A position that is not above its LLTV after the drop, L/(1-x) <= LLTV, sells nothing; a position with L/(1-x) >= 1 is underwater after the drop and sells its full collateral. The quantity share of the position's collateral is proceeds / ((1-d)(1-x)), at most 100%: when it would exceed 100% the position sells all of its collateral, which happens exactly when L/(1-x) >= 1-d (the 1 - d line below: past it a fill cannot improve health). The coverage of FR-COV-01 is the committed capacity over the sum of these sales over the book (coverage.Compute rounds each sale up and coverage down).
+
+A worked example you can check by hand: L = 80% (a position at its LLTV), T = 75%, x = 15%. After the drop the LTV is 80% / 85% = 94.1176% of the new value: above the LLTV, below 100%, so the position is liquidated. The numerator is L - T(1-x) = 80% - 75% x 85% = 16.2500% of the pre-drop value.
+
+- At d = 500 bp (5%, the highest discount of the full grid): 1 - T/(1-d) = 1 - 75% / 95% = 21.0526%, so proceeds = 77.1875% of the pre-drop value (below the debt of 80%, so the cap does not bind) and the quantity share = 77.1875% / (95% x 85%) = 95.5883% of the collateral.
+- At the venue discount cap the benchmark uses for this market, d = 2499 bp (10000 - (8000 - 500) - 1): 1 - d - T = 1 bp, so restoring the position to T would take more than all of its collateral. It sells 100% of the collateral and the proceeds are (1-x)(1-d) = 85% x 75.01% = 63.7585% of the pre-drop value, 16.2415% short of the debt.
+
+What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 10000 bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 10000) = 5000 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 10000 bp at this stress).
 
 ## Comparison
 
@@ -5312,7 +5788,7 @@ No comparison with Chainlink can be made: no Chainlink 24/7 data was collected, 
 - The COIN and MSTR order books are thin: the COIN book fills only about 60% of a $250k sale and about 15% of $1M, and the MSTR book fills the whole $1M sale only at about 12% impact, so baselines that sell into them walk away or lose heavily; read COIN and MSTR rows as the worst case of the exit depth.
 - The COIN and MSTR books were captured on 2026-11-27 at about 17:56 UTC, a different moment from the TSLA, NVDA and META snapshots (2026-11-26 evening UTC): that Friday is the half-day session after Thanksgiving, so its depth is not that of a normal session, and one snapshot per symbol stands for every closure of the run.
 - Weeknight perp paths use 4h candles for the older closures and 1h or 15m candles for recent ones; a 4h path leaves intra-night extremes uncovered, so the weeknight drawdowns, triggers and unresolved exposure are understated for those closures.
-- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start with the configured stress drop; the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the market discount cap that the backtest driver sets (1 bp below 10000 - (lltvBoost - buffer), the largest the configuration allows, D-118), so coverage is a conservative lower bound close to capacity over the collateral of the liquidatable positions (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The headline picks the lowest qualifying discount at the highest qualifying lltvBoost (PROVISIONAL D-122).
+- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15%!s(MISSING)ensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the market discount cap that the backtest driver sets (1 bp below 10000 - (lltvBoost - buffer), the largest the configuration allows, D-118), so coverage is a conservative lower bound close to capacity over the collateral of the liquidatable positions (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).
 - Highest LTV with zero bad debt is read at the closing price with the LTV rounded down; a bucket built at exactly its LLTV reads one basis point below it (5999 for a 6000 bp market) because the debt is rounded down and the token quantity is rounded up.
 - The book holds long collateral, so a Monday gap up is not adverse to it. USD amounts are shown truncated to cents and token amounts to four decimals.
 
