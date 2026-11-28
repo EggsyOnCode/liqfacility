@@ -356,6 +356,9 @@ func (b *bench) healthLine(d *doc) {
 		d.row(strconv.Itoa(ds), strconv.FormatInt(baselines.HealthLineBP(int64(ds)), 10), pct(int(baselines.HealthLineBP(int64(ds)))), strconv.FormatInt(crit, 10), past)
 	}
 	d.blank()
+	capBP := b.stressCap(top)
+	d.line("At the benchmark's discount cap of %d bp (backtest.stress_discount_cap_bp, D-135, clipped by D-106) the line is %d bp (%s): a position at lltvBoost %s reaches it after an instant drop of %d bp, and positions at or above it after the drop sell their full collateral in the stress sale.", capBP, baselines.HealthLineBP(capBP), pct(int(baselines.HealthLineBP(capBP))), pct(top), baselines.CriticalDropBP(int64(top), capBP))
+	d.blank()
 	switch {
 	case len(beyond) == 0:
 		d.line("For lltvBoost %s the line sits above every instant drop of the %s stress: a position at the threshold hit by the stress drop still has a fill that improves its health at every tested discount.", pct(top), pct(stress))
@@ -420,7 +423,7 @@ func (b *bench) methodSection(d *doc, runs []*gridRes) {
 		d.line("- A position at L = %s, same x and T, at d = %d bp: L / (1-x) = %s is above the LLTV and below the %s line, so it is liquidated and sells %s of its collateral. Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the rest sell this share.",
 			pct(lowLTV), venue, ppmPct(lowLTV*shared.BasisPointsDenominator*100/(shared.BasisPointsDenominator-drop)), pct(line), ppmPct(lowSale.QuantityPPM))
 	}
-	d.line("- Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the report's sensitivity at %s sizes the same sale at the D-106 maximum of the cap, where nearly every breached position is on that side.", worstCaseLabel)
+	d.line("- The sensitivity %s sizes the same sale at the D-106 maximum of the cap, 1 bp below 10000 - (lltvBoost - %d bp); there 1 - d - T is close to zero and almost every breached position is on the full-sale side.", worstCaseLabel, buffer)
 	d.blank()
 	b.coverageExplanation(d, runs)
 }
@@ -442,7 +445,7 @@ func (b *bench) coverageExplanation(d *doc, runs []*gridRes) {
 	const half = 5000
 	cov := half * shared.BasisPointsDenominator / need
 	if need > half {
-		d.line("What this means for coverage: at the %s stress a book at lltvBoost %s needs %d bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50%% (%d bp) covers floor(%d x 10000 / %d) = %d bp, below the %d bp minimum: the gate stays shut at 50%% and below, and opens only once the capacity reaches the required capacity (about %d bp at this stress).",
+		d.line("What this means for coverage: at the %s stress a book at lltvBoost %s needs %d bp of its collateral sold (analytic series above), because every position whose post-drop LTV is at or above the 1 - d line sells all of its collateral and the others sell the share of the method section. Coverage is committed capacity over that sale, so a capacity of 50%% (%d bp) covers floor(%d x 10000 / %d) = %d bp, below the %d bp minimum: the gate stays shut at 50%% and below, and opens only once the capacity reaches the required capacity (about %d bp at this stress).",
 			pct(int(b.cfg.Coverage.StressDropBP)), pct(top), need, half, half, need, cov, b.cfg.Coverage.MinRatioBP, need)
 	} else {
 		d.line("What this means for coverage: at the %s stress a book at lltvBoost %s needs %d bp of its collateral sold (analytic series above), so a capacity of 50%% (%d bp) covers %d bp, at or above the %d bp minimum.",

@@ -381,6 +381,8 @@ A fill at discount d sells collateral worth c for c(1-d) of debt. The position's
 | --- | --- | --- | --- | --- |
 | 300 | 9700 | 97% | 1238 | yes |
 
+At the benchmark's discount cap of 1000 bp (backtest.stress_discount_cap_bp, D-135, clipped by D-106) the line is 9000 bp (90%): a position at lltvBoost 85% reaches it after an instant drop of 556 bp, and positions at or above it after the drop sell their full collateral in the stress sale.
+
 For lltvBoost 85% every tested discount has its line within the 15% stress drop: a position at the threshold that is hit by the stress drop is on or past the line, where no fill can improve its health, and the stress sale of that position is its whole collateral (method section: the restore quantity reaches 100% exactly when the LTV after the drop is at or above the line).
 
 ### Method: the stress sale
@@ -396,9 +398,9 @@ A worked example you can check by hand: L = 80% (a position at its LLTV), T = 75
 - At d = 500 bp (5%, the highest discount of the full grid): 1 - T/(1-d) = 1 - 75% / 95% = 21.0526%, so proceeds = 77.1875% of the pre-drop value (below the debt of 80%, so the cap does not bind) and the quantity share = 77.1875% / (95% x 85%) = 95.5883% of the collateral.
 - At the benchmark's discount cap (backtest.stress_discount_cap_bp, D-135, clipped by D-106), d = 1000 bp: the 1 - d line is 90%. After the drop the position's LTV is 80% / 85% = 94.1176%, at or above the line, so a fill cannot improve its health and it sells its full collateral: 100% of the collateral, proceeds (1-x)(1-d) = 85% x 90% = 76.5000% of the pre-drop value, 3.5000% short of the debt of 80%.
 - A position at L = 70%, same x and T, at d = 1000 bp: L / (1-x) = 82.3529% is above the LLTV and below the 90% line, so it is liquidated and sells 49.0197% of its collateral. Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the rest sell this share.
-- Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the report's sensitivity at worst case (cap at its D-106 maximum) sizes the same sale at the D-106 maximum of the cap, where nearly every breached position is on that side.
+- The sensitivity worst case (cap at its D-106 maximum) sizes the same sale at the D-106 maximum of the cap, 1 bp below 10000 - (lltvBoost - 500 bp); there 1 - d - T is close to zero and almost every breached position is on the full-sale side.
 
-What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 9648 bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 9648) = 5182 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 9648 bp at this stress).
+What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 9648 bp of its collateral sold (analytic series above), because every position whose post-drop LTV is at or above the 1 - d line sells all of its collateral and the others sell the share of the method section. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 9648) = 5182 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 9648 bp at this stress).
 
 ## Comparison
 
