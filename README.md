@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/liqfacility-mark.svg" alt="liqfacility" width="96" height="96"></p>
+
 # liqfacility
 
 A Committed Liquidation Capacity Facility for tokenized stocks.
