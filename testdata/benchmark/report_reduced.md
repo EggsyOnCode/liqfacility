@@ -8,11 +8,23 @@ Run configuration: impact multipliers 0.5x, 1x, 2x; Baseline B participation 100
 
 Covered: 31 real stressed weekend names (30 with a perp-reconstructed reference), 52 stressed weeknight names (50 with one) and 2 synthetic shocks. Stress is downside-only (D-99): a closure counts when the Monday gap or the perp drawdown is at or below -500 bp (primary) or -300 bp (top-up) (D-35); upside moves never count.
 
-The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost 75%, 85% with lltvBase 60% fixed (the book of each lltvBoost is spread evenly from lltvBoost - 1000 bp to lltvBoost, FR-BL-12), committed capacity 25% of the asset's total collateral, provider discount 300 bp, hedging cost 0, 50, 150 bp of seized value and impact multipliers 0.5x, 1x, 2x, on 31 stressed weekend names, 0 stressed weeknight names and 2 synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: reduced.
+The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost 75%, 85% with lltvBase 60% fixed (the book of each lltvBoost is spread evenly from lltvBoost - 1000 bp to lltvBoost, FR-BL-12), committed capacity 25% of the asset's total collateral (levels from 75% are labelled capital-heavy, D-130), provider discount 300 bp, hedging cost 0, 50, 150 bp of seized value and impact multipliers 0.5x, 1x, 2x, on 31 stressed weekend names, 0 stressed weeknight names and 2 synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: reduced.
 
-D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - 500 bp) - 1 bp at most, D-106), and the stress drop is 1500 bp. Coverage at or above 10000 bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases.
+D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - 500 bp) - 1 bp at most, D-106), and the stress drop is the asset's calibrated drop (1.5 x its worst observed downside closure move, floored at 5%; table below) or the 1500 bp sensitivity, both reported everywhere the stress level matters (D+coverage rows are labelled with the stress level). Coverage at or above 10000 bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases. A level counts as having opened the gate only if coverage is at or above the minimum at the window start in every scenario of the run (D-130); otherwise some scenarios would run capped at lltvBase and the boost would not have been tested throughout.
 
 Parameters that do not change a strategy's mechanics are applied without re-running it: the impact multiplier never re-runs D or D+coverage (the facility has no impact model) and the hedging cost only changes provider P&L. Single-cell tables use the reference cell of capacity 25% and discount 300 bp; the baselines do not depend on capacity or discount. Cost and exposure figures aggregate every scenario of the run (sum over sum); n/a means the strategy could not run on any scenario.
+
+### Stress calibration
+
+D+coverage's coverage is computed at a stress drop calibrated per asset: 1.5 x the worst observed downside closure move of the asset over the committed weekends and weeknights (the same downside measure as the stress tag, D-99: the worse of the Monday or next-open gap and the perp drawdown, downside only), floored at 500 bp and rounded up to a whole bp. The 15% drop of coverage.stress_drop_bp is kept as a sensitivity. The calibrated drop feeds the coverage computation only; the price paths are unchanged (D-130).
+
+| Asset | Calibrated stress drop (bp) | Worst downside move (ppm) | Closure | Worst move | Floored |
+| --- | --- | --- | --- | --- | --- |
+| TSLA | 1324 | 88260 | night TSLA 2026-07-22 | monday gap | no |
+| NVDA | 2006 | 133713 | night NVDA 2026-11-11 | perp drawdown | no |
+| META | 1713 | 114154 | night META 2026-07-29 | perp drawdown | no |
+| COIN | 1653 | 110188 | COIN 2026-11-13 | perp drawdown | no |
+| MSTR | 2207 | 147106 | MSTR 2026-11-13 | perp drawdown | no |
 
 ## 1. Borrower cost per dollar repaid
 
@@ -37,7 +49,8 @@ Borrower cost per dollar of debt repaid, in bp: the penalty over the debt repaid
 | E 24/7 continuous | 1x | 810 | 471 |
 | E 24/7 continuous | 2x | 810 | 471 |
 | D facility | n/a | 309 | 309 |
-| D+coverage gated facility | n/a | - | - |
+| D+coverage gated facility (calibrated stress) | n/a | - | - |
+| D+coverage gated facility (15% stress) | n/a | - | - |
 
 Facility borrower cost at the reference cell (capacity 25%, discount 300 bp): the commitment fees per dollar of debt across all borrowers of the market sit beside the per-fill discount cost; a headline cell is valid only if the cost including fees is below A's bonus (D-109).
 
@@ -45,8 +58,10 @@ Facility borrower cost at the reference cell (capacity 25%, discount 300 bp): th
 | --- | --- | --- | --- | --- | --- |
 | D facility | 75% | 309 | 3 | 312 | 810 |
 | D facility | 85% | 309 | 3 | 312 | 471 |
-| D+coverage gated facility | 75% | 0 | 4 | 4 | 810 |
-| D+coverage gated facility | 85% | 0 | 4 | 4 | 471 |
+| D+coverage gated facility (calibrated stress) | 75% | 0 | 4 | 4 | 810 |
+| D+coverage gated facility (calibrated stress) | 85% | 0 | 4 | 4 | 471 |
+| D+coverage gated facility (15% stress) | 75% | 0 | 4 | 4 | 810 |
+| D+coverage gated facility (15% stress) | 85% | 0 | 4 | 4 | 471 |
 
 Facility borrower cost including fees (bp) over the whole grid, one column per capacity and discount (capacity/discount):
 
@@ -54,8 +69,10 @@ Facility borrower cost including fees (bp) over the whole grid, one column per c
 | --- | --- | --- |
 | D facility | 75% | 312 |
 | D facility | 85% | 312 |
-| D+coverage gated facility | 75% | 4 |
-| D+coverage gated facility | 85% | 4 |
+| D+coverage gated facility (calibrated stress) | 75% | 4 |
+| D+coverage gated facility (calibrated stress) | 85% | 4 |
+| D+coverage gated facility (15% stress) | 75% | 4 |
+| D+coverage gated facility (15% stress) | 85% | 4 |
 
 ## 2. Unresolved exposure and worst LTV at the open
 
@@ -81,7 +98,8 @@ Unresolved exposure (USD-h):
 | E 24/7 continuous | 1x | 1388516875.00 | 2696096875.00 |
 | E 24/7 continuous | 2x | 2200481875.00 | 2696096875.00 |
 | D facility | n/a | 592272187.80 | 868421345.21 |
-| D+coverage gated facility | n/a | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | n/a | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | n/a | 0.00 | 0.00 |
 
 Worst LTV at the open (bp):
 
@@ -103,7 +121,8 @@ Worst LTV at the open (bp):
 | E 24/7 continuous | 1x | 8088 | 9166 |
 | E 24/7 continuous | 2x | 8088 | 9166 |
 | D facility | n/a | 9375 | 25312 |
-| D+coverage gated facility | n/a | 0 | 0 |
+| D+coverage gated facility (calibrated stress) | n/a | 0 | 0 |
+| D+coverage gated facility (15% stress) | n/a | 0 | 0 |
 
 ## 3. Highest LLTV with zero bad debt
 
@@ -127,7 +146,8 @@ The highest swept lltvBoost such that it and every lower swept lltvBoost have ze
 | E 24/7 continuous | 1x | none |
 | E 24/7 continuous | 2x | none |
 | D facility | n/a | 75% |
-| D+coverage gated facility | n/a | 85% |
+| D+coverage gated facility (calibrated stress) | n/a | 85% |
+| D+coverage gated facility (15% stress) | n/a | 85% |
 
 ## 4. Provider P&L after hedging
 
@@ -139,8 +159,10 @@ Facility providers, including fees:
 | --- | --- | --- | --- | --- | --- |
 | D facility | 75% | 25% | 564756.10 | 484177.34 | 323019.81 |
 | D facility | 85% | 25% | 899617.76 | 764938.32 | 495579.45 |
-| D+coverage gated facility | 75% | 25% | 66163.00 | 66163.00 | 66163.00 |
-| D+coverage gated facility | 85% | 25% | 66163.00 | 66163.00 | 66163.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 25% | 66163.00 | 66163.00 | 66163.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 25% | 66163.00 | 66163.00 | 66163.00 |
+| D+coverage gated facility (15% stress) | 75% | 25% | 66163.00 | 66163.00 | 66163.00 |
+| D+coverage gated facility (15% stress) | 85% | 25% | 66163.00 | 66163.00 | 66163.00 |
 
 Facility providers, excluding fees:
 
@@ -148,8 +170,10 @@ Facility providers, excluding fees:
 | --- | --- | --- | --- | --- | --- |
 | D facility | 75% | 25% | 498593.10 | 418014.34 | 256856.81 |
 | D facility | 85% | 25% | 833454.76 | 698775.32 | 429416.45 |
-| D+coverage gated facility | 75% | 25% | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility | 85% | 25% | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 75% | 25% | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | 85% | 25% | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 75% | 25% | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | 85% | 25% | 0.00 | 0.00 | 0.00 |
 
 Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L after hedging:
 
@@ -168,7 +192,47 @@ Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L
 
 ## 5. Coverage and residual risk
 
-Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity 25% (a * marks a value below the minimum of 10000 bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset.
+Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity 25% (a * marks a value below the minimum of 10000 bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset. One table per stress level: the asset's calibrated drop (table in the introduction) and the 15% sensitivity.
+
+Coverage at the calibrated stress:
+
+| Scenario | lltvBoost 75% | lltvBoost 85% |
+| --- | --- | --- |
+| COIN 2025-11-28 | 2499* | 2499* |
+| MSTR 2025-11-28 | 2500* | 2500* |
+| COIN 2026-01-16 | 2499* | 2499* |
+| META 2026-01-16 | 2499* | 2499* |
+| MSTR 2026-01-16 | 2499* | 2499* |
+| NVDA 2026-01-16 | 2499* | 2499* |
+| TSLA 2026-01-16 | 3125* | 2500* |
+| COIN 2026-01-30 | 2500* | 2500* |
+| META 2026-01-30 | 2499* | 2499* |
+| MSTR 2026-01-30 | 2499* | 2499* |
+| NVDA 2026-01-30 | 2499* | 2499* |
+| TSLA 2026-01-30 | 3124* | 2499* |
+| COIN 2026-02-06 | 2499* | 2499* |
+| MSTR 2026-02-06 | 2500* | 2500* |
+| COIN 2026-03-06 | 2499* | 2499* |
+| MSTR 2026-03-06 | 2500* | 2500* |
+| COIN 2026-04-17 | 2499* | 2499* |
+| MSTR 2026-04-17 | 2499* | 2499* |
+| COIN 2026-05-15 | 2499* | 2499* |
+| MSTR 2026-05-15 | 2499* | 2499* |
+| COIN 2026-05-29 | 2500* | 2500* |
+| MSTR 2026-05-29 | 2499* | 2499* |
+| MSTR 2026-07-02 | 2499* | 2499* |
+| COIN 2026-11-06 | 2499* | 2499* |
+| MSTR 2026-11-06 | 2499* | 2499* |
+| NVDA 2026-11-06 | 2499* | 2499* |
+| COIN 2026-11-13 | 2499* | 2499* |
+| MSTR 2026-11-13 | 2499* | 2499* |
+| NVDA 2026-11-13 | 2499* | 2499* |
+| COIN 2026-11-20 | 2499* | 2499* |
+| MSTR 2026-11-20 | 2499* | 2499* |
+| moderate_shock | 3125* | 2500* |
+| severe_shock | 3125* | 2500* |
+
+Coverage at the 15% stress:
 
 | Scenario | lltvBoost 75% | lltvBoost 85% |
 | --- | --- | --- |
@@ -206,25 +270,101 @@ Coverage per weekend and asset (FR-COV-01): committed capacity over the stress s
 | moderate_shock | 2500* | 2500* |
 | severe_shock | 2500* | 2500* |
 
-Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the 300 bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions).
+Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the 300 bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions). One row per stress level.
 
-| lltvBoost | Capacity | Scenarios below the minimum | Bad debt (USD) | Unresolved exposure (USD-h) | Worst LTV at the open (bp) | D+coverage bad debt (USD) | D+coverage unresolved exposure (USD-h) | D+coverage worst LTV at the open (bp) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 75% | 25% | 32 | 0.00 | 592272187.80 | 9375 | 0.00 | 0.00 | 0 |
-| 85% | 25% | 32 | 344.70 | 868421345.21 | 25312 | 0.00 | 0.00 | 0 |
+| lltvBoost | Capacity | Stress | Scenarios below the minimum | Bad debt (USD) | Unresolved exposure (USD-h) | Worst LTV at the open (bp) | D+coverage bad debt (USD) | D+coverage unresolved exposure (USD-h) | D+coverage worst LTV at the open (bp) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 75% | 25% | calibrated | 32 | 0.00 | 592272187.80 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 25% | 15% | 32 | 0.00 | 592272187.80 | 9375 | 0.00 | 0.00 | 0 |
+| 85% | 25% | calibrated | 32 | 344.70 | 868421345.21 | 25312 | 0.00 | 0.00 | 0 |
+| 85% | 25% | 15% | 32 | 344.70 | 868421345.21 | 25312 | 0.00 | 0.00 | 0 |
 
 ## 6. Summary: headline result
 
-For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run; the column below) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable" means no lltvBoost qualifies at any swept discount.
+The headline of the benchmark is the required capacity: for each lltvBoost, how much committed capacity the facility needs before that lltvBoost is safe and affordable. A cell counts only if the coverage gate actually opened at that capacity (D-130): without the gate the book runs capped at lltvBase and a result says nothing about the boost. Subsections: required capacity, the same search per capacity level, the analytic model against the simulation, the 1 - d line and the method.
 
-| Capacity | Headline lltvBoost | Discount (bp) | A's bonus (bp) | Borrower cost incl. fees (bp) | Provider P&L 0 bp | Provider P&L 50 bp | Provider P&L 150 bp | P&L excl. fees (50 bp) | Worst scenario P&L (50 bp) | Marks |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 25% | 85% | 300 | 471 | 312 | 66163.00 | 66163.00 | 66163.00 | 0.00 | 13.00 (moderate_shock) | fee-dependent |
+### Required capacity
 
-Why each cell qualifies or not, per discount (bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
+Rows: lltvBoost above lltvBase. Columns: the stress level of D+coverage's coverage computation (the asset's calibrated drop, and 15%). Each cell is the lowest capacity level at which (1) the coverage gate opened (coverage at or above 10000 bp at the window start in every scenario) AND (2) D+coverage has zero bad debt over every scenario AND (3) the aggregate provider P&L is positive at 50 bp hedging AND (4) D's borrower cost including fees is below A's bonus at that LLTV; with the qualifying discount (the lowest that qualifies), the share of scenarios in which the gate opened at that level, and the marks: fee-dependent when the provider P&L excluding fees is zero or negative, fragile when the worst single scenario is negative. "not achievable" means no swept capacity level qualifies. Levels from 75% are capital-heavy: the providers commit most or all of the asset's collateral value.
 
-- lltvBoost 75%, capacity 25%: 300 bp: ok
-- lltvBoost 85%, capacity 25%: 300 bp: ok
+| lltvBoost | Calibrated stress | 15% stress |
+| --- | --- | --- |
+| 75% | not achievable | not achievable |
+| 85% | not achievable | not achievable |
+
+Share of scenarios in which the gate opened (coverage at or above the minimum at the window start), per capacity level, stress level and lltvBoost:
+
+| Capacity | calibrated / 75% | calibrated / 85% | 15% / 75% | 15% / 85% |
+| --- | --- | --- | --- | --- |
+| 25% | 0% | 0% | 0% | 0% |
+
+### Headline by capacity level
+
+For each capacity level and stress level, the highest lltvBoost at which the coverage gate opened (coverage at or above the minimum at the window start in every scenario) AND D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at 50 bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, 50 bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. "not achievable: coverage gate never opened" means the gate did not open at any swept lltvBoost, so no cell can count; "not achievable" means the gate opened somewhere but no lltvBoost qualifies at any swept discount.
+
+| Capacity | Stress | Headline lltvBoost | Discount (bp) | A's bonus (bp) | Borrower cost incl. fees (bp) | Provider P&L 0 bp | Provider P&L 50 bp | Provider P&L 150 bp | P&L excl. fees (50 bp) | Worst scenario P&L (50 bp) | Marks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+| 25% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
+
+Why each cell qualifies or not, per discount (gate = the coverage gate did not open in every scenario, with the number of scenarios where it did; bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
+
+- lltvBoost 75%, capacity 25%, calibrated stress: gate open in 0 of 32 scenarios; 300 bp: gate
+- lltvBoost 75%, capacity 25%, 15% stress: gate open in 0 of 32 scenarios; 300 bp: gate
+- lltvBoost 85%, capacity 25%, calibrated stress: gate open in 0 of 32 scenarios; 300 bp: gate
+- lltvBoost 85%, capacity 25%, 15% stress: gate open in 0 of 32 scenarios; 300 bp: gate
+
+### Analytic vs simulated required capacity
+
+Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the venue discount cap of that lltvBoost (10000 - (lltvBoost - 500 bp) - 1 bp at most). Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). Both agree to within the rounding of the book.
+
+| LLTV | Stress | Asset | Stress drop (bp) | Analytic required capacity (bp) | Simulated required capacity (bp) | Difference (bp) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 75% | calibrated | TSLA | 1324 | 8000 | 8000 | 0 |
+| 75% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 75% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 75% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 75% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 75% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 75% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+| 85% | calibrated | TSLA | 1324 | 10000 | 10000 | 0 |
+| 85% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 85% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 85% | calibrated | COIN | 1653 | 10000 | 10000 | 0 |
+| 85% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 85% | 15% | TSLA | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | NVDA | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | META | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | COIN | 1500 | 10000 | 10000 | 0 |
+| 85% | 15% | MSTR | 1500 | 10000 | 10000 | 0 |
+
+### The 1 - d line
+
+A fill at discount d sells collateral worth c for c(1-d) of debt. The position's LTV falls only while debt / collateral value is below 1 - d: at or above the line 1 - d a fill cannot improve health, it raises the LTV. The line is a property of the discount, not of the market. The last column is the instant price drop that takes a position sitting exactly at lltvBoost 85% onto the line, 1 - L / (1 - d) rounded up.
+
+| Discount (bp) | 1 - d line (bp) | 1 - d line (LTV) | Drop from lltvBoost 85% to the line (bp) | Beyond the 15% stress drop |
+| --- | --- | --- | --- | --- |
+| 300 | 9700 | 97% | 1238 | yes |
+
+For lltvBoost 85% every tested discount has its line within the 15% stress drop: a position at the threshold that is hit by the stress drop is on or past the line, where no fill can improve its health, and the stress sale of that position is its whole collateral (method section: the restore quantity reaches 100% exactly when the LTV after the drop is at or above the line).
+
+### Method: the stress sale
+
+For a position at LTV L (debt over collateral value before the drop) in a market with liquidation threshold LLTV, an instant price drop x, a restore target T = LLTV - 500 bp (liquidation.target_buffer_bp) and a sale filled at discount d, the proceeds needed to bring it back to T, as a share of the pre-drop collateral value, are
+
+    proceeds = (L - T(1-x)) / (1 - T/(1-d))
+
+(selling collateral worth c at the discount repays c(1-d) of the debt; solve (L - proceeds) / ((1-x) - proceeds/(1-d)) = T). The proceeds are capped at the debt (D-28). A position that is not above its LLTV after the drop, L/(1-x) <= LLTV, sells nothing; a position with L/(1-x) >= 1 is underwater after the drop and sells its full collateral. The quantity share of the position's collateral is proceeds / ((1-d)(1-x)), at most 100%: when it would exceed 100% the position sells all of its collateral, which happens exactly when L/(1-x) >= 1-d (the 1 - d line below: past it a fill cannot improve health). The coverage of FR-COV-01 is the committed capacity over the sum of these sales over the book (coverage.Compute rounds each sale up and coverage down).
+
+A worked example you can check by hand: L = 80% (a position at its LLTV), T = 75%, x = 15%. After the drop the LTV is 80% / 85% = 94.1176% of the new value: above the LLTV, below 100%, so the position is liquidated. The numerator is L - T(1-x) = 80% - 75% x 85% = 16.2500% of the pre-drop value.
+
+- At d = 500 bp (5%, the highest discount of the full grid): 1 - T/(1-d) = 1 - 75% / 95% = 21.0526%, so proceeds = 77.1875% of the pre-drop value (below the debt of 80%, so the cap does not bind) and the quantity share = 77.1875% / (95% x 85%) = 95.5883% of the collateral.
+- At the venue discount cap the benchmark uses for this market, d = 2499 bp (10000 - (8000 - 500) - 1): 1 - d - T = 1 bp, so restoring the position to T would take more than all of its collateral. It sells 100% of the collateral and the proceeds are (1-x)(1-d) = 85% x 75.01% = 63.7585% of the pre-drop value, 16.2415% short of the debt.
+
+What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 10000 bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 10000) = 5000 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 10000 bp at this stress).
 
 ## Comparison
 
@@ -5122,7 +5262,7 @@ No comparison with Chainlink can be made: no Chainlink 24/7 data was collected, 
 - The COIN and MSTR order books are thin: the COIN book fills only about 60% of a $250k sale and about 15% of $1M, and the MSTR book fills the whole $1M sale only at about 12% impact, so baselines that sell into them walk away or lose heavily; read COIN and MSTR rows as the worst case of the exit depth.
 - The COIN and MSTR books were captured on 2026-11-27 at about 17:56 UTC, a different moment from the TSLA, NVDA and META snapshots (2026-11-26 evening UTC): that Friday is the half-day session after Thanksgiving, so its depth is not that of a normal session, and one snapshot per symbol stands for every closure of the run.
 - Weeknight perp paths use 4h candles for the older closures and 1h or 15m candles for recent ones; a 4h path leaves intra-night extremes uncovered, so the weeknight drawdowns, triggers and unresolved exposure are understated for those closures.
-- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start with the configured stress drop; the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the market discount cap that the backtest driver sets (1 bp below 10000 - (lltvBoost - buffer), the largest the configuration allows, D-118), so coverage is a conservative lower bound close to capacity over the collateral of the liquidatable positions (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The headline picks the lowest qualifying discount at the highest qualifying lltvBoost (PROVISIONAL D-122).
+- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15%!s(MISSING)ensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the market discount cap that the backtest driver sets (1 bp below 10000 - (lltvBoost - buffer), the largest the configuration allows, D-118), so coverage is a conservative lower bound close to capacity over the collateral of the liquidatable positions (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).
 - Highest LTV with zero bad debt is read at the closing price with the LTV rounded down; a bucket built at exactly its LLTV reads one basis point below it (5999 for a 6000 bp market) because the debt is rounded down and the token quantity is rounded up.
 - The book holds long collateral, so a Monday gap up is not adverse to it. USD amounts are shown truncated to cents and token amounts to four decimals.
 

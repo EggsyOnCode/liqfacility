@@ -102,6 +102,11 @@ type bench struct {
 	nights     []*scenarioRun
 	synthetic  []*scenarioRun
 	chainlinks int
+	// calib is the calibrated stress drop of each asset (D-130 (4)), by asset symbol.
+	calib map[string]runner.StressCalibration
+	// series is the analytic vs simulated required capacity series, computed once (D-130 (6)).
+	series     []seriesRow
+	seriesDone bool
 }
 
 func load(ctx context.Context, root string, opts Options) (*bench, error) {
@@ -145,8 +150,26 @@ func load(ctx context.Context, root string, opts Options) (*bench, error) {
 	if b.boostRuns, err = runner.LLTVSweepRuns(b.positions, b.cfg.Backtest.LTV, b.cfg.Backtest.LLTVBoostSweepBP, b.cfg.Backtest.LLTVSweepSpreadBP); err != nil {
 		return nil, err
 	}
+	if err = b.calibrate(); err != nil {
+		return nil, err
+	}
 	b.chainlinks = countChainlink(filepath.Join(root, "testdata"))
 	return b, nil
+}
+
+// calibrate computes the calibrated stress drop of every asset of the report from the committed weekends and weeknights
+// (D-130 (4)).
+func (b *bench) calibrate() error {
+	all := append(append([]runner.Weekend{}, b.weekends...), b.weeknights...)
+	b.calib = map[string]runner.StressCalibration{}
+	for _, sym := range reportSymbols {
+		c, err := runner.CalibrateStress(sym, all, int64(b.cfg.Backtest.CalibratedStressMultiplierPermille), int64(b.cfg.Backtest.CalibratedStressFloorBP))
+		if err != nil {
+			return err
+		}
+		b.calib[sym] = c
+	}
+	return nil
 }
 
 // loadData reads the weekends (TSLA, NVDA, META and COIN, MSTR), the weeknight closures and the positions file.

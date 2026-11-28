@@ -30,6 +30,12 @@ type Runner interface {
 	Bench(ctx context.Context, out io.Writer) error
 }
 
+// DirRunner is an optional extension of Runner: a Runner that implements it writes the whole benchmark directory itself for
+// `bench run -o dir` (report.md and the extra files such as the chart-ready required_capacity.csv, D-130); dir exists when it is called.
+type DirRunner interface {
+	BenchDir(ctx context.Context, dir string) error
+}
+
 // Env is everything Execute needs from the process.
 type Env struct {
 	Stdout, Stderr io.Writer

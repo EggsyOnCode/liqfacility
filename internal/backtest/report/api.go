@@ -14,7 +14,8 @@ import (
 type Output struct {
 	// Markdown is docs/benchmark/report.md.
 	Markdown []byte
-	// Files are extra files (charts) by path relative to the report directory; empty when charts are inline sparklines.
+	// Files are extra files by path relative to the report directory: the chart-ready required capacity series (required_capacity.csv, D-130);
+	// the charts themselves are inline sparklines.
 	Files map[string][]byte
 }
 
@@ -95,7 +96,7 @@ func GenerateWith(ctx context.Context, root string, opts Options) (*Output, erro
 	if b.err != nil {
 		return nil, fmt.Errorf("report: %w", b.err)
 	}
-	return &Output{Markdown: md}, nil
+	return &Output{Markdown: md, Files: map[string][]byte{requiredCapacityCSV: b.csv()}}, nil
 }
 
 // WriteDir creates dir (and parents) and writes report.md and every extra file under it.

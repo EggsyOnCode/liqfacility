@@ -243,6 +243,9 @@ func (v *validator) sweeps(b Backtest) {
 // maxCommitmentDiscountBP is the largest discount of a commitment (FR-COM-02).
 const maxCommitmentDiscountBP = 5000
 
+// maxCapacitySweepBP is the largest committed capacity of the benchmark grid, 500% of the asset's collateral (D-130).
+const maxCapacitySweepBP = 50000
+
 // gridSweeps validates the benchmark grid of FR-BL-14: the lltvBoost list (below 100%, since a venue's lltv is below
 // 1e18), the fixed lltvBase (not above the lowest boost), the capacity levels and the provider discounts.
 func (v *validator) gridSweeps(b Backtest) {
@@ -264,7 +267,7 @@ func (v *validator) gridSweeps(b Backtest) {
 		v.failf("backtest.capacity_sweep_bp must not be empty")
 	}
 	for i, c := range b.CapacitySweepBP {
-		v.bpRange(fmt.Sprintf("backtest.capacity_sweep_bp[%d]", i), c, 1, 10000)
+		v.bpRange(fmt.Sprintf("backtest.capacity_sweep_bp[%d]", i), c, 1, maxCapacitySweepBP)
 	}
 	if len(b.DiscountSweepBP) == 0 {
 		v.failf("backtest.discount_sweep_bp must not be empty")
@@ -272,6 +275,10 @@ func (v *validator) gridSweeps(b Backtest) {
 	for i, d := range b.DiscountSweepBP {
 		v.bpRange(fmt.Sprintf("backtest.discount_sweep_bp[%d]", i), d, 1, maxCommitmentDiscountBP)
 	}
+	if b.CalibratedStressMultiplierPermille < 1 || b.CalibratedStressMultiplierPermille > 100000 {
+		v.failf("backtest.calibrated_stress_multiplier_permille must be in [1, 100000], got %d", b.CalibratedStressMultiplierPermille)
+	}
+	v.bpRange("backtest.calibrated_stress_floor_bp", b.CalibratedStressFloorBP, 1, 9999)
 }
 
 func sortedKeys(m map[string]int) []string {

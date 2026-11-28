@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strings"
 
 	"github.com/EggsyOnCode/liqfacility/internal/backtest/baselines"
 	"github.com/EggsyOnCode/liqfacility/internal/backtest/runner"
@@ -33,11 +34,63 @@ type facRes struct {
 	cell baselines.ScenarioCell
 }
 
-// covRes is the coverage of one scenario's book at one lltvBoost and capacity level (FR-BL-13).
+// The stress levels of D+coverage's coverage computation (D-130 (4)): the per-asset calibrated drop and the sensitivity
+// coverage.stress_drop_bp (15%).
+const (
+	stressCalibrated = iota
+	stressFixed
+	numStress
+)
+
+// capitalHeavyBP is the capacity from which a level is labelled "capital-heavy" (D-130 (2)).
+const capitalHeavyBP = 7500
+
+// covRes is the coverage of one scenario's book at one lltvBoost, stress level and capacity level (FR-BL-13).
 type covRes struct {
 	bp      int64
 	covered bool
 }
+
+// facKind is a facility row of the report: D, or D+coverage at one stress level.
+type facKind struct {
+	label    string
+	coverage bool
+	stress   int
+}
+
+// facKinds are the facility rows in report order: D, D+coverage at the calibrated stress, D+coverage at the 15% sensitivity.
+func (b *bench) facKinds() []facKind {
+	dc := baselines.StrategyDCoverage.Label()
+	return []facKind{
+		{label: baselines.StrategyD.Label()},
+		{label: dc + " (calibrated stress)", coverage: true, stress: stressCalibrated},
+		{label: dc + " (" + pct(b.cfg.Coverage.StressDropBP) + " stress)", coverage: true, stress: stressFixed},
+	}
+}
+
+// stressNames are the short names of the stress levels in the tables.
+func (b *bench) stressNames() []string {
+	return []string{"calibrated", pct(b.cfg.Coverage.StressDropBP)}
+}
+
+// capLabel prints a capacity level, "75% (capital-heavy)" from 75% (D-130 (2)).
+func capLabel(bp int) string {
+	if bp >= capitalHeavyBP {
+		return pct(bp) + " (capital-heavy)"
+	}
+	return pct(bp)
+}
+
+func capList(vs []int) string {
+	parts := make([]string, len(vs))
+	for i, v := range vs {
+		parts[i] = capLabel(v)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// assetKey is the asset of a scenario input: the symbol without the token suffix of the synthetic scenarios (TSLAx -> TSLA).
+func assetKey(symbol string) string { return strings.TrimSuffix(symbol, "x") }
 
 // boostRes holds everything computed for one scenario at one lltvBoost.
 type boostRes struct {
@@ -45,15 +98,19 @@ type boostRes struct {
 	// 1x impact (valid where base[1x] is ok).
 	base    [][]baseRes
 	basePnL [][]shared.Money
-	// cov is indexed [capacity]; d and dcov [capacity][discount].
-	cov  []covRes
+	// cov is indexed [stress][capacity]; d [capacity][discount]; dcov [stress][capacity][discount].
+	cov  [][]covRes
 	d    [][]facRes
-	dcov [][]facRes
+	dcov [][][]facRes
+	// required is the simulated required capacity in bp (the stress sale of coverage.Compute over the total collateral) per
+	// stress level (D-130 (c)).
+	required [numStress]int64
 }
 
 // gridRes is the full grid of one scenario.
 type gridRes struct {
 	name   string
+	asset  string
 	kind   runKind
 	boosts []boostRes
 }
@@ -108,7 +165,7 @@ func newFacilitySlots() chan struct{} { return make(chan struct{}, max(1, runtim
 // computeGrid runs the benchmark grid of one scenario (FR-BL-14): per lltvBoost the baselines at every impact and hedging
 // cost, the coverage at every capacity level and D and D+coverage at every capacity and discount.
 func (b *bench) computeGrid(ctx context.Context, r *scenarioRun) error {
-	g := &gridRes{name: scenarioName(r), kind: r.kind, boosts: make([]boostRes, len(b.cfg.Backtest.LLTVBoostSweepBP))}
+	g := &gridRes{name: scenarioName(r), asset: assetKey(r.input.Symbol), kind: r.kind, boosts: make([]boostRes, len(b.cfg.Backtest.LLTVBoostSweepBP))}
 	r.grid = g
 	return parallel(ctx, len(g.boosts), func(i int) error { return b.computeBoost(ctx, r, g, i) })
 }
@@ -143,9 +200,15 @@ func (b *bench) computeBoost(ctx context.Context, r *scenarioRun, g *gridRes, i 
 	if err := b.computeCoverage(in, boost, br); err != nil {
 		return err
 	}
-	br.d, br.dcov = make([][]facRes, len(bt.CapacitySweepBP)), make([][]facRes, len(bt.CapacitySweepBP))
+	br.d, br.dcov = make([][]facRes, len(bt.CapacitySweepBP)), make([][][]facRes, numStress)
+	for st := range br.dcov {
+		br.dcov[st] = make([][]facRes, len(bt.CapacitySweepBP))
+	}
 	for c := range bt.CapacitySweepBP {
-		br.d[c], br.dcov[c] = make([]facRes, len(bt.DiscountSweepBP)), make([]facRes, len(bt.DiscountSweepBP))
+		br.d[c] = make([]facRes, len(bt.DiscountSweepBP))
+		for st := range br.dcov {
+			br.dcov[st][c] = make([]facRes, len(bt.DiscountSweepBP))
+		}
 		if sc == nil {
 			continue
 		}
@@ -209,10 +272,22 @@ func outcomeOf(outs []baselines.Outcome, s baselines.Strategy) (baselines.Outcom
 	return baselines.Outcome{}, false
 }
 
-// computeCoverage computes the coverage of the book at each capacity level (FR-BL-13).
+// stressDrops are the stress drops of the two stress levels for an asset: its calibrated drop (D-130 (4)) and the
+// sensitivity coverage.stress_drop_bp. The calibrated drop is used by the coverage computation only; the price paths are
+// unchanged (D-130 (d)).
+func (b *bench) stressDrops(asset string) ([numStress]int64, error) {
+	c, ok := b.calib[asset]
+	if !ok {
+		return [numStress]int64{}, fmt.Errorf("%w: no stress calibration for %q", shared.ErrNotFound, asset)
+	}
+	return [numStress]int64{c.DropBP, int64(b.cfg.Coverage.StressDropBP)}, nil
+}
+
+// computeCoverage computes the coverage of the book at each stress level and capacity level (FR-BL-13), and the simulated
+// required capacity per stress level.
 func (b *bench) computeCoverage(in baselines.Input, boost int, br *boostRes) error {
 	bt, cov := b.cfg.Backtest, b.cfg.Coverage
-	drop, err := shared.NewBasisPoints(int64(cov.StressDropBP))
+	drops, err := b.stressDrops(assetKey(in.Symbol))
 	if err != nil {
 		return err
 	}
@@ -224,24 +299,33 @@ func (b *bench) computeCoverage(in baselines.Input, boost int, br *boostRes) err
 	if err != nil {
 		return err
 	}
-	br.cov = make([]covRes, len(bt.CapacitySweepBP))
-	for c, share := range bt.CapacitySweepBP {
-		capacity, err := shared.NewBasisPoints(int64(share))
+	br.cov = make([][]covRes, numStress)
+	for st, dropBP := range drops {
+		drop, err := shared.NewBasisPoints(dropBP)
 		if err != nil {
 			return err
 		}
-		res, err := baselines.CoverageOf(in, baselines.CoverageParams{CapacityBP: capacity, StressDropBP: drop, TargetBufferBP: buffer, DiscountCapBP: cap})
-		if err != nil {
-			return fmt.Errorf("coverage of %s at lltvBoost %d, capacity %d: %w", in.Name, boost, share, err)
+		params := baselines.CoverageParams{StressDropBP: drop, TargetBufferBP: buffer, DiscountCapBP: cap}
+		if br.required[st], err = baselines.RequiredCapacityBP(in, params); err != nil {
+			return fmt.Errorf("required capacity of %s at lltvBoost %d: %w", in.Name, boost, err)
 		}
-		br.cov[c] = covRes{bp: res.CoverageBP, covered: res.CoverageBP >= int64(cov.MinRatioBP)}
+		br.cov[st] = make([]covRes, len(bt.CapacitySweepBP))
+		for c, share := range bt.CapacitySweepBP {
+			params.CapacityBP = int64(share)
+			res, err := baselines.CoverageOf(in, params)
+			if err != nil {
+				return fmt.Errorf("coverage of %s at lltvBoost %d, capacity %d: %w", in.Name, boost, share, err)
+			}
+			br.cov[st][c] = covRes{bp: res.CoverageBP, covered: res.CoverageBP >= int64(cov.MinRatioBP)}
+		}
 	}
 	return nil
 }
 
-// computeFacility runs D at one capacity and discount and derives D+coverage from the coverage: with coverage at or above
-// the minimum (or lltvBase not below the book's lltvBoost, or a cut that changes no debt) D+coverage is D itself; below it the
-// debts above lltvBase x value are cut and the facility is replayed on the cut book (FR-BL-13).
+// computeFacility runs D at one capacity and discount and derives D+coverage at each stress level from the coverage: with
+// coverage at or above the minimum (or lltvBase not below the book's lltvBoost, or a cut that changes no debt) D+coverage is D
+// itself; below it the debts above lltvBase x value are cut to it and the facility is replayed on the cut book (FR-BL-13). The
+// cut book does not depend on the stress level, so it is replayed once for both.
 func (b *bench) computeFacility(ctx context.Context, name string, in baselines.Input, sc *scenario.Scenario, br *boostRes, boostIdx, c, d int) error {
 	bt := b.cfg.Backtest
 	withCommit, err := runner.WithCommitment(sc, int64(bt.CapacitySweepBP[c]), int64(bt.DiscountSweepBP[d]))
@@ -253,22 +337,30 @@ func (b *bench) computeFacility(ctx context.Context, name string, in baselines.I
 		return err
 	}
 	br.d[c][d] = facRes{ok: true, cell: cell}
-	br.dcov[c][d] = br.d[c][d]
-	if br.cov[c].covered {
-		return nil
+	var cut *facRes
+	for st := range br.dcov {
+		br.dcov[st][c][d] = br.d[c][d]
+		if br.cov[st][c].covered {
+			continue
+		}
+		if cut == nil {
+			cut = &facRes{}
+			capped, err := runner.CapDebts(withCommit, int64(bt.LLTVBaseBP))
+			if err != nil {
+				return err
+			}
+			if !sameDebts(capped, withCommit) {
+				cutCell, err := b.facilityCell(ctx, name, in, capped)
+				if err != nil {
+					return err
+				}
+				*cut = facRes{ok: true, cell: cutCell}
+			}
+		}
+		if cut.ok {
+			br.dcov[st][c][d] = *cut
+		}
 	}
-	cut, err := runner.CapDebts(withCommit, int64(bt.LLTVBaseBP))
-	if err != nil {
-		return err
-	}
-	if sameDebts(cut, withCommit) {
-		return nil
-	}
-	cutCell, err := b.facilityCell(ctx, name, in, cut)
-	if err != nil {
-		return err
-	}
-	br.dcov[c][d] = facRes{ok: true, cell: cutCell}
 	return nil
 }
 

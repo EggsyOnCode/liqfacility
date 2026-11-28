@@ -13,8 +13,9 @@ import (
 
 // CoverageParams are the knobs of the coverage of FR-BL-13 for one capacity level.
 type CoverageParams struct {
-	// CapacityBP is the committed capacity as basis points of the asset's total collateral.
-	CapacityBP shared.BasisPoints
+	// CapacityBP is the committed capacity as basis points of the asset's total collateral; above 10000 it commits more than
+	// the collateral (the capital-heavy levels of D-130).
+	CapacityBP int64
 	// StressDropBP is coverage.stress_drop_bp (FR-COV-02).
 	StressDropBP shared.BasisPoints
 	// TargetBufferBP is liquidation.target_buffer_bp (FR-LIQ-16).
@@ -37,7 +38,10 @@ func CoverageOf(in Input, p CoverageParams) (coverage.Result, error) {
 		total.Add(total, pos.Quantity.Units())
 		positions = append(positions, coverage.Position{Collateral: pos.Quantity, Debt: pos.Debt, LiquidationLTV: pos.LLTV, DiscountCap: p.DiscountCapBP})
 	}
-	total.Mul(total, big.NewInt(p.CapacityBP.Value()))
+	if p.CapacityBP < 0 {
+		return coverage.Result{}, invalid("coverage: capacity %d bp", p.CapacityBP)
+	}
+	total.Mul(total, big.NewInt(p.CapacityBP))
 	total.Quo(total, big.NewInt(shared.BasisPointsDenominator))
 	avail, err := shared.NewQuantity(total)
 	if err != nil {
@@ -265,6 +269,9 @@ type Candidate struct {
 	LLTVBoostBP, DiscountBP int64
 	Cells                   []ScenarioCell
 	CostCells               []ScenarioCell
+	// GateClosed is true when the coverage gate did not open (coverage at or above the minimum at the window start in every
+	// scenario, D-130 (a)): such a candidate never qualifies, because the boost was not granted. The zero value is an open gate.
+	GateClosed bool
 }
 
 func (c Candidate) costCells() []ScenarioCell {
@@ -312,6 +319,8 @@ type Qualification struct {
 	CostNotBelowBonus bool
 	// NoScenarios is true when the candidate has no scenario to prove anything.
 	NoScenarios bool
+	// GateClosed is true when the coverage gate did not open (Candidate.GateClosed).
+	GateClosed bool
 	// ABonusBP is A's bonus at the candidate's lltvBoost.
 	ABonusBP int64
 	// Totals are D+coverage's (bad debt, P&L); CostTotals are D's (the borrower cost).
@@ -321,7 +330,7 @@ type Qualification struct {
 
 // Qualifies is true when no condition fails.
 func (q Qualification) Qualifies() bool {
-	return !q.BadDebt && !q.PnLNotPositive && !q.CostNotBelowBonus && !q.NoScenarios
+	return !q.BadDebt && !q.PnLNotPositive && !q.CostNotBelowBonus && !q.NoScenarios && !q.GateClosed
 }
 
 // Evaluate checks the three headline conditions of c at the gate hedging cost.
@@ -341,7 +350,7 @@ func Evaluate(c Candidate, gate shared.BasisPoints) (Qualification, error) {
 	bonus := LIFBP(boost) - shared.BasisPointsDenominator
 	return Qualification{
 		BadDebt: t.BadDebt.Sign() > 0, PnLNotPositive: t.PnL.Sign() <= 0, CostNotBelowBonus: ct.CostInclFeesBP >= bonus,
-		NoScenarios: len(c.Cells) == 0 || len(c.costCells()) == 0, ABonusBP: bonus, Totals: t, CostTotals: ct,
+		NoScenarios: len(c.Cells) == 0 || len(c.costCells()) == 0, GateClosed: c.GateClosed, ABonusBP: bonus, Totals: t, CostTotals: ct,
 	}, nil
 }
 
@@ -349,7 +358,7 @@ func Evaluate(c Candidate, gate shared.BasisPoints) (Qualification, error) {
 // debt over every scenario AND the aggregate provider P&L at the gate hedging cost is positive AND D's borrower
 // cost including fees is strictly below A's bonus at that LLTV. Among the discounts that qualify at that lltvBoost the
 // lowest is chosen (the cheapest for borrowers). The other hedging costs in hedges are shown, not gated (D-109). A
-// candidate without scenarios never qualifies. An empty hedge list is shared.ErrInvalidValue.
+// candidate without scenarios, or whose coverage gate did not open (D-130 (1)), never qualifies. An empty hedge list is shared.ErrInvalidValue.
 func SelectHeadline(capacityBP int64, cands []Candidate, hedges []shared.BasisPoints, gate shared.BasisPoints) (Headline, error) {
 	if len(hedges) == 0 {
 		return Headline{}, invalid("headline needs at least one hedging cost to show")

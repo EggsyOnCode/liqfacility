@@ -55,6 +55,19 @@ func (r backtestRunner) Bench(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
+// BenchDir runs the benchmark like Bench and writes report.md and the extra files (required_capacity.csv) under dir.
+func (r backtestRunner) BenchDir(ctx context.Context, dir string) error {
+	grid, err := benchGrid()
+	if err != nil {
+		return err
+	}
+	res, err := report.GenerateWith(ctx, r.root, report.Options{Grid: grid})
+	if err != nil {
+		return err
+	}
+	return res.WriteDir(dir)
+}
+
 // newRunner returns the Runner injected into the CLI: Backtest runs the
 // in-process harness of internal/backtest/runner with root as repository root;
 // Bench renders the benchmark report of internal/backtest/report.

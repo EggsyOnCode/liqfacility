@@ -306,10 +306,17 @@ type Backtest struct {
 	// LLTVBaseBP is lltvBase of the grid, fixed across it: default 6000 (FR-BL-13, FR-BL-14).
 	LLTVBaseBP int `yaml:"lltv_base_bp"`
 	// CapacitySweepBP lists the committed capacity levels as basis points of the
-	// asset's total collateral: default 500, 1000, 2500, 5000 (FR-BL-14).
+	// asset's total collateral: default 500, 1000, 2500, 5000, 7500, 10000, 15000
+	// (FR-BL-14, D-130; levels from 7500 are labelled capital-heavy).
 	CapacitySweepBP []int `yaml:"capacity_sweep_bp"`
 	// DiscountSweepBP lists the providers' discounts of the grid: default 200, 300, 500 (FR-BL-14).
 	DiscountSweepBP []int `yaml:"discount_sweep_bp"`
+	// CalibratedStressMultiplierPermille scales the worst observed downside closure move of an asset into its
+	// calibrated stress drop: default 1500, 1.5x (D-130). Only the benchmark's D+coverage reads it; the production
+	// coverage uses the scalar coverage.stress_drop_bp (D-130 (d)).
+	CalibratedStressMultiplierPermille int `yaml:"calibrated_stress_multiplier_permille"`
+	// CalibratedStressFloorBP floors the calibrated stress drop: default 500 (D-130).
+	CalibratedStressFloorBP int `yaml:"calibrated_stress_floor_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from
@@ -379,8 +386,11 @@ func Default() Config {
 			LLTVSweepSpreadBP:        1000,
 			LLTVBoostSweepBP:         []int{6000, 7000, 7500, 8000, 8500},
 			LLTVBaseBP:               6000,
-			CapacitySweepBP:          []int{500, 1000, 2500, 5000},
+			CapacitySweepBP:          []int{500, 1000, 2500, 5000, 7500, 10000, 15000},
 			DiscountSweepBP:          []int{200, 300, 500},
+
+			CalibratedStressMultiplierPermille: 1500,
+			CalibratedStressFloorBP:            500,
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

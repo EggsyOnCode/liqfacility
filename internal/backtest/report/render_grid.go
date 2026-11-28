@@ -92,13 +92,14 @@ func baseCells(runs []*gridRes, s, m, bi int) []baselines.ScenarioCell {
 	return out
 }
 
-// facCells collects the cells of D (or D+coverage) at one capacity and discount over the scenarios where the facility ran.
-func facCells(runs []*gridRes, coverage bool, bi, c, di int) []baselines.ScenarioCell {
+// facCells collects the cells of D (or D+coverage at a stress level) at one capacity and discount over the scenarios where the
+// facility ran.
+func facCells(runs []*gridRes, k facKind, bi, c, di int) []baselines.ScenarioCell {
 	var out []baselines.ScenarioCell
 	for _, g := range runs {
 		r := g.boosts[bi].d[c][di]
-		if coverage {
-			r = g.boosts[bi].dcov[c][di]
+		if k.coverage {
+			r = g.boosts[bi].dcov[k.stress][c][di]
 		}
 		if r.ok {
 			out = append(out, r.cell)
@@ -131,13 +132,9 @@ func (b *bench) strategyRows(runs []*gridRes) []strategyRow {
 		}
 	}
 	c, di := b.refCell()
-	for _, cov := range []bool{false, true} {
-		cov := cov
-		label := baselines.StrategyD.Label()
-		if cov {
-			label = baselines.StrategyDCoverage.Label()
-		}
-		rows = append(rows, strategyRow{label, "n/a", func(bi int) []baselines.ScenarioCell { return facCells(runs, cov, bi, c, di) }})
+	for _, k := range b.facKinds() {
+		k := k
+		rows = append(rows, strategyRow{k.label, "n/a", func(bi int) []baselines.ScenarioCell { return facCells(runs, k, bi, c, di) }})
 	}
 	return rows
 }
@@ -168,16 +165,17 @@ func (b *bench) gridIntro(d *doc, runs []*gridRes) {
 	for _, g := range runs {
 		kinds[g.kind]++
 	}
-	d.line("The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost %s with lltvBase %s fixed (the book of each lltvBoost is spread evenly from lltvBoost - %d bp to lltvBoost, FR-BL-12), committed capacity %s of the asset's total collateral, provider discount %s bp, hedging cost %s bp of seized value and impact multipliers %s, on %d stressed weekend names, %d stressed weeknight names and %d synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: %s.",
-		pctList(bt.LLTVBoostSweepBP), pct(bt.LLTVBaseBP), bt.LLTVSweepSpreadBP, pctList(bt.CapacitySweepBP), intList(bt.DiscountSweepBP), intList(bt.HedgeCostSweepBP),
+	d.line("The benchmark grid (FR-BL-14, D-108) runs strategies A, A-partial, B, C, E, D and D+coverage over lltvBoost %s with lltvBase %s fixed (the book of each lltvBoost is spread evenly from lltvBoost - %d bp to lltvBoost, FR-BL-12), committed capacity %s of the asset's total collateral (levels from 75%% are labelled capital-heavy, D-130), provider discount %s bp, hedging cost %s bp of seized value and impact multipliers %s, on %d stressed weekend names, %d stressed weeknight names and %d synthetic shocks (downside-only stress, D-99; stylized positions, not measured). Grid: %s.",
+		pctList(bt.LLTVBoostSweepBP), pct(bt.LLTVBaseBP), bt.LLTVSweepSpreadBP, capList(bt.CapacitySweepBP), intList(bt.DiscountSweepBP), intList(bt.HedgeCostSweepBP),
 		multiplierList(b), kinds[kindWeekend], kinds[kindWeeknight], kinds[kindShock], b.opts.Grid)
 	d.blank()
-	d.line("D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - %d bp) - 1 bp at most, D-106), and the stress drop is %d bp. Coverage at or above %d bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases.",
+	d.line("D+coverage (FR-BL-13) is the facility with the coverage gate. At the window start the benchmark computes the asset's coverage with coverage.Compute: committed capacity is the capacity share of the asset's total collateral, the positions carry the liquidation threshold lltvBoost and the market's discount cap (10000 - (lltvBoost - %d bp) - 1 bp at most, D-106), and the stress drop is the asset's calibrated drop (1.5 x its worst observed downside closure move, floored at 5%%; table below) or the %d bp sensitivity, both reported everywhere the stress level matters (D+coverage rows are labelled with the stress level). Coverage at or above %d bp lets the book sit up to lltvBoost, so D+coverage is D. Below it, debts above lltvBase x collateral value at the window start are cut to it (as in Baseline C) and the facility is replayed on the cut book. The liquidation threshold is lltvBoost in both cases. A level counts as having opened the gate only if coverage is at or above the minimum at the window start in every scenario of the run (D-130); otherwise some scenarios would run capped at lltvBase and the boost would not have been tested throughout.",
 		b.cfg.Liquidation.TargetBufferBP, b.cfg.Coverage.StressDropBP, b.cfg.Coverage.MinRatioBP)
 	d.blank()
 	d.line("Parameters that do not change a strategy's mechanics are applied without re-running it: the impact multiplier never re-runs D or D+coverage (the facility has no impact model) and the hedging cost only changes provider P&L. Single-cell tables use the reference cell of capacity %s and discount %d bp; the baselines do not depend on capacity or discount. Cost and exposure figures aggregate every scenario of the run (sum over sum); n/a means the strategy could not run on any scenario.",
 		pct(bt.CapacitySweepBP[c]), bt.DiscountSweepBP[di])
 	d.blank()
+	b.calibrationTable(d)
 }
 
 func pctList(vs []int) string {
@@ -230,13 +228,10 @@ func (b *bench) section1(d *doc, runs []*gridRes) {
 	d.line("Facility borrower cost at the reference cell (capacity %s, discount %d bp): the commitment fees per dollar of debt across all borrowers of the market sit beside the per-fill discount cost; a headline cell is valid only if the cost including fees is below A's bonus (D-109).", pct(bt.CapacitySweepBP[c]), bt.DiscountSweepBP[di])
 	d.blank()
 	d.header("Strategy", "lltvBoost", "Discount cost per $ repaid (bp)", "Commitment fees per $ of debt (bp)", "Borrower cost including fees (bp)", "A's bonus (bp)")
-	for _, cov := range []bool{false, true} {
-		label := baselines.StrategyD.Label()
-		if cov {
-			label = baselines.StrategyDCoverage.Label()
-		}
+	for _, k := range b.facKinds() {
+		label := k.label
 		for bi, v := range bt.LLTVBoostSweepBP {
-			t := b.agg(facCells(runs, cov, bi, c, di), 0)
+			t := b.agg(facCells(runs, k, bi, c, di), 0)
 			if t.Scenarios == 0 {
 				d.row(label, pct(v), "n/a", "n/a", "n/a", strconv.FormatInt(aBonus(v), 10))
 				continue
@@ -250,20 +245,17 @@ func (b *bench) section1(d *doc, runs []*gridRes) {
 	head := []string{"Strategy", "lltvBoost"}
 	for _, cp := range bt.CapacitySweepBP {
 		for _, ds := range bt.DiscountSweepBP {
-			head = append(head, fmt.Sprintf("%s / %d bp", pct(cp), ds))
+			head = append(head, fmt.Sprintf("%s / %d bp", capLabel(cp), ds))
 		}
 	}
 	d.header(head...)
-	for _, cov := range []bool{false, true} {
-		label := baselines.StrategyD.Label()
-		if cov {
-			label = baselines.StrategyDCoverage.Label()
-		}
+	for _, k := range b.facKinds() {
+		label := k.label
 		for bi, v := range bt.LLTVBoostSweepBP {
 			row := []string{label, pct(v)}
 			for ci := range bt.CapacitySweepBP {
 				for dj := range bt.DiscountSweepBP {
-					t := b.agg(facCells(runs, cov, bi, ci, dj), 0)
+					t := b.agg(facCells(runs, k, bi, ci, dj), 0)
 					if t.Scenarios == 0 {
 						row = append(row, "n/a")
 					} else {
@@ -338,7 +330,7 @@ func (b *bench) section3(d *doc, runs []*gridRes) {
 	d.blank()
 	head := []string{"Strategy", "Impact"}
 	for _, cp := range bt.CapacitySweepBP {
-		head = append(head, "Capacity "+pct(cp))
+		head = append(head, "Capacity "+capLabel(cp))
 	}
 	d.header(head...)
 	for _, r := range b.strategyRowsByCapacity(runs, di) {
@@ -367,14 +359,10 @@ func (b *bench) strategyRowsByCapacity(runs []*gridRes, di int) []capRow {
 			}})
 		}
 	}
-	for _, cov := range []bool{false, true} {
-		cov := cov
-		label := baselines.StrategyD.Label()
-		if cov {
-			label = baselines.StrategyDCoverage.Label()
-		}
-		rows = append(rows, capRow{label, "n/a", func(ci int) func(int) []baselines.ScenarioCell {
-			return func(bi int) []baselines.ScenarioCell { return facCells(runs, cov, bi, ci, di) }
+	for _, k := range b.facKinds() {
+		k := k
+		rows = append(rows, capRow{k.label, "n/a", func(ci int) func(int) []baselines.ScenarioCell {
+			return func(bi int) []baselines.ScenarioCell { return facCells(runs, k, bi, ci, di) }
 		}})
 	}
 	return rows
@@ -418,16 +406,13 @@ func (b *bench) section4(d *doc, runs []*gridRes) {
 			}
 		}
 		d.header(head...)
-		for _, cov := range []bool{false, true} {
-			label := baselines.StrategyD.Label()
-			if cov {
-				label = baselines.StrategyDCoverage.Label()
-			}
+		for _, k := range b.facKinds() {
+			label := k.label
 			for bi, v := range bt.LLTVBoostSweepBP {
 				for ci, cp := range bt.CapacitySweepBP {
-					row := []string{label, pct(v), pct(cp)}
+					row := []string{label, pct(v), capLabel(cp)}
 					for dj := range bt.DiscountSweepBP {
-						cells := facCells(runs, cov, bi, ci, dj)
+						cells := facCells(runs, k, bi, ci, dj)
 						for _, h := range bt.HedgeCostSweepBP {
 							t := b.agg(cells, h)
 							switch {
@@ -487,44 +472,50 @@ func (b *bench) section5(d *doc, runs []*gridRes) {
 	minBP := b.cfg.Coverage.MinRatioBP
 	d.line(headCoverage)
 	d.blank()
-	d.line("Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity %s (a * marks a value below the minimum of %d bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset.", strings.ReplaceAll(pctList(bt.CapacitySweepBP), ", ", "/"), minBP)
+	d.line("Coverage per weekend and asset (FR-COV-01): committed capacity over the stress sale at the window start, in bp, at capacity %s (a * marks a value below the minimum of %d bp, where D+coverage caps the book at lltvBase). Each scenario is one closure of one asset. One table per stress level: the asset's calibrated drop (table in the introduction) and the %s sensitivity.", strings.ReplaceAll(capList(bt.CapacitySweepBP), ", ", " / "), minBP, pct(b.cfg.Coverage.StressDropBP))
 	d.blank()
-	d.header(b.boostHeader("Scenario")...)
-	for _, g := range runs {
-		row := []string{g.name}
-		for bi := range bt.LLTVBoostSweepBP {
-			parts := make([]string, len(bt.CapacitySweepBP))
-			for ci, c := range g.boosts[bi].cov {
-				parts[ci] = strconv.FormatInt(c.bp, 10)
-				if !c.covered {
-					parts[ci] += "*"
+	for st, name := range b.stressNames() {
+		d.line("Coverage at the %s stress:", name)
+		d.blank()
+		d.header(b.boostHeader("Scenario")...)
+		for _, g := range runs {
+			row := []string{g.name}
+			for bi := range bt.LLTVBoostSweepBP {
+				parts := make([]string, len(bt.CapacitySweepBP))
+				for ci, c := range g.boosts[bi].cov[st] {
+					parts[ci] = strconv.FormatInt(c.bp, 10)
+					if !c.covered {
+						parts[ci] += "*"
+					}
 				}
+				row = append(row, strings.Join(parts, " / "))
 			}
-			row = append(row, strings.Join(parts, " / "))
+			d.row(row...)
 		}
-		d.row(row...)
+		d.blank()
 	}
+	d.line("Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the %d bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions). One row per stress level.", bt.DiscountSweepBP[di])
 	d.blank()
-	d.line("Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the %d bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions).", bt.DiscountSweepBP[di])
-	d.blank()
-	d.header("lltvBoost", "Capacity", "Scenarios below the minimum", "Bad debt (USD)", "Unresolved exposure (USD-h)", "Worst LTV at the open (bp)", "D+coverage bad debt (USD)", "D+coverage unresolved exposure (USD-h)", "D+coverage worst LTV at the open (bp)")
+	d.header("lltvBoost", "Capacity", "Stress", "Scenarios below the minimum", "Bad debt (USD)", "Unresolved exposure (USD-h)", "Worst LTV at the open (bp)", "D+coverage bad debt (USD)", "D+coverage unresolved exposure (USD-h)", "D+coverage worst LTV at the open (bp)")
 	for bi, v := range bt.LLTVBoostSweepBP {
 		for ci, cp := range bt.CapacitySweepBP {
-			var low, lowCov []baselines.ScenarioCell
-			for _, g := range runs {
-				br := g.boosts[bi]
-				if br.cov[ci].covered || !br.d[ci][di].ok {
+			for st, name := range b.stressNames() {
+				var low, lowCov []baselines.ScenarioCell
+				for _, g := range runs {
+					br := g.boosts[bi]
+					if br.cov[st][ci].covered || !br.d[ci][di].ok {
+						continue
+					}
+					low, lowCov = append(low, br.d[ci][di].cell), append(lowCov, br.dcov[st][ci][di].cell)
+				}
+				if len(low) == 0 {
+					d.row(pct(v), capLabel(cp), name, "0", "-", "-", "-", "-", "-", "-")
 					continue
 				}
-				low, lowCov = append(low, br.d[ci][di].cell), append(lowCov, br.dcov[ci][di].cell)
+				u, c := b.agg(low, 0), b.agg(lowCov, 0)
+				d.row(pct(v), capLabel(cp), name, strconv.Itoa(len(low)), usd(u.BadDebt), usd(u.Exposure), strconv.FormatInt(u.WorstLTVOpenBP, 10),
+					usd(c.BadDebt), usd(c.Exposure), strconv.FormatInt(c.WorstLTVOpenBP, 10))
 			}
-			if len(low) == 0 {
-				d.row(pct(v), pct(cp), "0", "-", "-", "-", "-", "-", "-")
-				continue
-			}
-			u, c := b.agg(low, 0), b.agg(lowCov, 0)
-			d.row(pct(v), pct(cp), strconv.Itoa(len(low)), usd(u.BadDebt), usd(u.Exposure), strconv.FormatInt(u.WorstLTVOpenBP, 10),
-				usd(c.BadDebt), usd(c.Exposure), strconv.FormatInt(c.WorstLTVOpenBP, 10))
 		}
 	}
 	d.blank()
@@ -546,81 +537,150 @@ func (b *bench) shownHedges() []int {
 	return out
 }
 
-func (b *bench) section6(d *doc, runs []*gridRes) {
-	bt := b.cfg.Backtest
+// hedgeArgs are the shown hedging costs and the gate hedging cost as basis points.
+func (b *bench) hedgeArgs() ([]shared.BasisPoints, shared.BasisPoints) {
 	shown := b.shownHedges()
 	bps := make([]shared.BasisPoints, len(shown))
 	for i, h := range shown {
 		bps[i], _ = shared.NewBasisPoints(int64(h))
 	}
 	gate, _ := shared.NewBasisPoints(gateHedgeBP)
+	return bps, gate
+}
+
+// gateState counts, at lltvBoost bi, stress level st and capacity ci, the scenarios where the facility ran and among them
+// those where coverage was at or above the minimum at the window start (D-130 (a)).
+func gateState(runs []*gridRes, bi, st, ci int) (opened, scenarios int) {
+	for _, g := range runs {
+		br := g.boosts[bi]
+		if len(br.d[ci]) == 0 || !br.d[ci][0].ok {
+			continue
+		}
+		scenarios++
+		if br.cov[st][ci].covered {
+			opened++
+		}
+	}
+	return opened, scenarios
+}
+
+// candidates are the headline candidates of one lltvBoost, stress level and capacity level, one per discount; the gate state
+// is carried on each (D-130 (1)).
+func (b *bench) candidates(runs []*gridRes, bi, st, ci int) []baselines.Candidate {
+	bt := b.cfg.Backtest
+	opened, scenarios := gateState(runs, bi, st, ci)
+	closed := scenarios == 0 || opened != scenarios
+	dcov, plain := b.facKinds()[1+st], b.facKinds()[0]
+	cands := make([]baselines.Candidate, 0, len(bt.DiscountSweepBP))
+	for dj, ds := range bt.DiscountSweepBP {
+		cands = append(cands, baselines.Candidate{
+			LLTVBoostBP: int64(bt.LLTVBoostSweepBP[bi]), DiscountBP: int64(ds), Cells: facCells(runs, dcov, bi, ci, dj),
+			CostCells: nonNil(facCells(runs, plain, bi, ci, dj)), GateClosed: closed,
+		})
+	}
+	return cands
+}
+
+func (b *bench) section6(d *doc, runs []*gridRes) {
 	d.line(headSummary)
 	d.blank()
-	d.line("For each capacity level, the highest lltvBoost at which D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at %d bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run; the column below) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, %d bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. \"not achievable\" means no lltvBoost qualifies at any swept discount.", gateHedgeBP, gateHedgeBP)
+	d.line("The headline of the benchmark is the required capacity: for each lltvBoost, how much committed capacity the facility needs before that lltvBoost is safe and affordable. A cell counts only if the coverage gate actually opened at that capacity (D-130): without the gate the book runs capped at lltvBase and a result says nothing about the boost. Subsections: required capacity, the same search per capacity level, the analytic model against the simulation, the 1 - d line and the method.")
 	d.blank()
-	head := []string{"Capacity", "Headline lltvBoost", "Discount (bp)", "A's bonus (bp)", "Borrower cost incl. fees (bp)"}
+	b.requiredCapacity(d, runs)
+	b.headlineByLevel(d, runs)
+	b.analyticSection(d, runs)
+	b.healthLine(d)
+	b.methodSection(d, runs)
+}
+
+// headlineByLevel is the per-capacity-level table kept below the required capacity table (D-130 (e)): a cell counts only if
+// the gate opened.
+func (b *bench) headlineByLevel(d *doc, runs []*gridRes) {
+	bt := b.cfg.Backtest
+	shown := b.shownHedges()
+	bps, gate := b.hedgeArgs()
+	d.line(hByLevel)
+	d.blank()
+	d.line("For each capacity level and stress level, the highest lltvBoost at which the coverage gate opened (coverage at or above the minimum at the window start in every scenario) AND D+coverage has zero bad debt over every scenario AND the aggregate provider P&L after hedging is positive at %d bp hedging (the other hedging costs are shown beside it, not gated; D-109) AND D's own borrower cost including fees, read from D's cells at the same capacity, discount and lltvBoost, not D+coverage's (discount cost per dollar repaid plus commitment fees per dollar of debt, each aggregated over the run) is below A's bonus (LIF - 1 at that LLTV). Among the discounts that qualify at that lltvBoost the lowest is shown (PROVISIONAL D-122). The cell prints the P&L excluding fees and the worst single-scenario P&L (including fees, %d bp); it is marked fee-dependent when the P&L excluding fees is zero or negative and fragile when the worst scenario is negative; a mark never empties the cell. \"not achievable: coverage gate never opened\" means the gate did not open at any swept lltvBoost, so no cell can count; \"not achievable\" means the gate opened somewhere but no lltvBoost qualifies at any swept discount.", gateHedgeBP, gateHedgeBP)
+	d.blank()
+	head := []string{"Capacity", "Stress", "Headline lltvBoost", "Discount (bp)", "A's bonus (bp)", "Borrower cost incl. fees (bp)"}
 	for _, h := range shown {
 		head = append(head, fmt.Sprintf("Provider P&L %d bp", h))
 	}
 	head = append(head, fmt.Sprintf("P&L excl. fees (%d bp)", gateHedgeBP), fmt.Sprintf("Worst scenario P&L (%d bp)", gateHedgeBP), "Marks")
 	d.header(head...)
 	for ci, cp := range bt.CapacitySweepBP {
-		var cands []baselines.Candidate
-		for bi, v := range bt.LLTVBoostSweepBP {
-			for dj, ds := range bt.DiscountSweepBP {
-				cands = append(cands, baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj), CostCells: nonNil(facCells(runs, false, bi, ci, dj))})
+		for st, name := range b.stressNames() {
+			var cands []baselines.Candidate
+			anyOpen := false
+			for bi := range bt.LLTVBoostSweepBP {
+				cs := b.candidates(runs, bi, st, ci)
+				anyOpen = anyOpen || (len(cs) > 0 && !cs[0].GateClosed)
+				cands = append(cands, cs...)
 			}
-		}
-		h, err := baselines.SelectHeadline(int64(cp), cands, bps, gate)
-		if err != nil && b.err == nil {
-			b.err = err
-		}
-		if !h.Achievable {
-			row := []string{pct(cp), "not achievable"}
-			for len(row) < len(head) {
-				row = append(row, "-")
+			h, err := baselines.SelectHeadline(int64(cp), cands, bps, gate)
+			if err != nil && b.err == nil {
+				b.err = err
 			}
+			if !h.Achievable {
+				verdict := "not achievable"
+				if !anyOpen {
+					verdict = "not achievable: coverage gate never opened"
+				}
+				row := []string{capLabel(cp), name, verdict}
+				for len(row) < len(head) {
+					row = append(row, "-")
+				}
+				d.row(row...)
+				continue
+			}
+			row := []string{capLabel(cp), name, pct(int(h.LLTVBoostBP)), strconv.FormatInt(h.DiscountBP, 10), strconv.FormatInt(h.ABonusBP, 10), strconv.FormatInt(h.CostInclFeesBP, 10)}
+			for _, p := range h.PnLByHedge {
+				row = append(row, PnLCell(p.PnL))
+			}
+			row = append(row, PnLCell(h.PnLExFees), PnLCell(h.WorstScenarioPnL)+" ("+h.WorstScenario+")", marksOf(h))
 			d.row(row...)
-			continue
 		}
-		row := []string{pct(cp), pct(int(h.LLTVBoostBP)), strconv.FormatInt(h.DiscountBP, 10), strconv.FormatInt(h.ABonusBP, 10), strconv.FormatInt(h.CostInclFeesBP, 10)}
-		for _, p := range h.PnLByHedge {
-			row = append(row, PnLCell(p.PnL))
-		}
-		var marks []string
-		if h.FeeDependent {
-			marks = append(marks, "fee-dependent")
-		}
-		if h.Fragile {
-			marks = append(marks, "fragile")
-		}
-		if len(marks) == 0 {
-			marks = []string{"-"}
-		}
-		row = append(row, PnLCell(h.PnLExFees), PnLCell(h.WorstScenarioPnL)+" ("+h.WorstScenario+")", strings.Join(marks, ", "))
-		d.row(row...)
 	}
 	d.blank()
 	b.qualificationMatrix(d, runs, gate)
 }
 
-// qualificationMatrix lists, per lltvBoost and capacity, why each discount qualifies or not (a list, not a table: the
-// headline table is the only table of section 6).
+func marksOf(h baselines.Headline) string {
+	var marks []string
+	if h.FeeDependent {
+		marks = append(marks, "fee-dependent")
+	}
+	if h.Fragile {
+		marks = append(marks, "fragile")
+	}
+	if len(marks) == 0 {
+		return "-"
+	}
+	return strings.Join(marks, ", ")
+}
+
+// qualificationMatrix lists, per lltvBoost, stress level and capacity, the gate and why each discount qualifies or not (a
+// list, not a table).
 func (b *bench) qualificationMatrix(d *doc, runs []*gridRes, gate shared.BasisPoints) {
 	bt := b.cfg.Backtest
-	d.line("Why each cell qualifies or not, per discount (bad debt = bad debt in some scenario; P&L = aggregate provider P&L at %d bp not positive; cost = borrower cost including fees not below A's bonus):", gateHedgeBP)
+	d.line("Why each cell qualifies or not, per discount (gate = the coverage gate did not open in every scenario, with the number of scenarios where it did; bad debt = bad debt in some scenario; P&L = aggregate provider P&L at %d bp not positive; cost = borrower cost including fees not below A's bonus):", gateHedgeBP)
 	d.blank()
 	for bi, v := range bt.LLTVBoostSweepBP {
 		for ci, cp := range bt.CapacitySweepBP {
-			parts := make([]string, 0, len(bt.DiscountSweepBP))
-			for dj, ds := range bt.DiscountSweepBP {
-				q, err := baselines.Evaluate(baselines.Candidate{LLTVBoostBP: int64(v), DiscountBP: int64(ds), Cells: facCells(runs, true, bi, ci, dj), CostCells: nonNil(facCells(runs, false, bi, ci, dj))}, gate)
-				if err != nil && b.err == nil {
-					b.err = err
+			for st, name := range b.stressNames() {
+				opened, scenarios := gateState(runs, bi, st, ci)
+				cands := b.candidates(runs, bi, st, ci)
+				parts := make([]string, 0, len(cands))
+				for _, c := range cands {
+					q, err := baselines.Evaluate(c, gate)
+					if err != nil && b.err == nil {
+						b.err = err
+					}
+					parts = append(parts, fmt.Sprintf("%d bp: %s", c.DiscountBP, reasons(q)))
 				}
-				parts = append(parts, fmt.Sprintf("%d bp: %s", ds, reasons(q)))
+				d.line("- lltvBoost %s, capacity %s, %s stress: gate open in %d of %d scenarios; %s", pct(v), capLabel(cp), name, opened, scenarios, strings.Join(parts, "; "))
 			}
-			d.line("- lltvBoost %s, capacity %s: %s", pct(v), pct(cp), strings.Join(parts, "; "))
 		}
 	}
 	d.blank()
@@ -631,6 +691,9 @@ func reasons(q baselines.Qualification) string {
 		return "n/a"
 	}
 	var r []string
+	if q.GateClosed {
+		r = append(r, "gate")
+	}
 	if q.BadDebt {
 		r = append(r, "bad debt")
 	}

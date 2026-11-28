@@ -22,6 +22,9 @@ func MarketDiscountCapBP(defaultCapBP, targetBufferBP, lltvBP int64) int64 {
 	return limit
 }
 
+// MaxCommitmentShareBP is the largest committed capacity WithCommitment accepts: 500% of the asset's collateral (D-130).
+const MaxCommitmentShareBP = 50000
+
 // defaultSubmitMaxDiscountBP is the max_discount_bp of rebuilt liquidations when the scenario has none to copy
 // (DefaultBuildOptions).
 const defaultSubmitMaxDiscountBP = 1000
@@ -139,13 +142,14 @@ func snapUp(at, start time.Time, tick time.Duration) time.Time {
 // WithCommitment returns a copy of sc whose first commitment holds shareBP of the total collateral tokens of its asset
 // (floor(total x shareBP / 10000)) at discountBP (FR-BL-14, committed capacity and provider discount of the grid). The
 // fee is unchanged. The provider's deposit becomes ceil(2 x quantity x first price) so that invariant I3 holds for any
-// share. sc is not modified. A nil scenario, a scenario without a commitment, a share outside 1..10000, a discount outside
+// share. sc is not modified. A nil scenario, a scenario without a commitment, a share outside 1..MaxCommitmentShareBP (a
+// share above 10000 commits more than the asset's collateral: the capital-heavy levels of D-130), a discount outside
 // 1..5000 or a zero quantity is shared.ErrInvalidValue.
 func WithCommitment(sc *scenario.Scenario, shareBP, discountBP int64) (*scenario.Scenario, error) {
 	if sc == nil {
 		return nil, invalid("nil scenario")
 	}
-	if shareBP < 1 || shareBP > bpDenominator || discountBP < 1 || discountBP > 5000 {
+	if shareBP < 1 || shareBP > MaxCommitmentShareBP || discountBP < 1 || discountBP > 5000 {
 		return nil, invalid("commitment share %d bp or discount %d bp out of range", shareBP, discountBP)
 	}
 	out := cloneScenario(sc)
