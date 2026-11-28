@@ -158,6 +158,9 @@ func (t *tx) commit() {
 
 func cloneSched(st ports.SchedulerState) ports.SchedulerState {
 	st.Assets = append([]ports.AssetPhaseState(nil), st.Assets...)
+	for i := range st.Assets {
+		st.Assets[i].CoverageTriggers = append([]string(nil), st.Assets[i].CoverageTriggers...)
+	}
 	return st
 }
 

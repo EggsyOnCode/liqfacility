@@ -56,6 +56,7 @@ func TestNFR_06_EveryEventImplementsDomainEventWithUniqueName(t *testing.T) {
 		LiquidationAuctioned{Meta: m}, LiquidationCured{Meta: m}, LiquidationCancelled{Meta: m},
 		LiquidationReturnedToVenue{Meta: m}, LiquidationSplit{Meta: m}, SettlementFailed{Meta: m}, FillRefused{Meta: m},
 		AuctionOpened{Meta: m}, BidPlaced{Meta: m}, AuctionCleared{Meta: m}, AuctionOrderWithdrawn{Meta: m},
+		CoveragePublished{Meta: m},
 	}
 	names := AllNames()
 	if len(all) != len(names) {

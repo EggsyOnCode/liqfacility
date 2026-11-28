@@ -59,4 +59,29 @@ contract PhaseOracle is IPhaseOracle {
         record = _records[asset];
         expired = record.validUntil != 0 && block.timestamp > record.validUntil;
     }
+
+    struct CoverageRecord {
+        uint32 coverageBps;
+        uint64 validUntil;
+    }
+
+    mapping(address => CoverageRecord) private _coverage;
+
+    /// @inheritdoc IPhaseOracle
+    function setCoverage(address token, uint32 coverageBps, uint64 validUntil)
+        external
+        onlyOperator
+    {
+        uint64 nowTs = uint64(block.timestamp);
+        if (validUntil <= nowTs) revert ValidUntilNotInFuture(validUntil, nowTs);
+        _coverage[token] = CoverageRecord(coverageBps, validUntil);
+        emit CoverageSet(token, coverageBps, validUntil, nowTs);
+    }
+
+    /// @inheritdoc IPhaseOracle
+    function coverageOf(address token) external view returns (uint32) {
+        CoverageRecord memory r = _coverage[token];
+        if (block.timestamp > r.validUntil) return 0;
+        return r.coverageBps;
+    }
 }

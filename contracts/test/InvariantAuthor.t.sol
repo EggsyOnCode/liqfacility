@@ -40,6 +40,8 @@ contract InvariantAuthorTest is StdInvariant, Test {
             address(usdc),
             address(stock),
             0.8e18,
+            0.8e18,
+            10_000,
             address(oracle),
             address(phases),
             operator,

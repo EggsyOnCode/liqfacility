@@ -8,6 +8,8 @@ import (
 	"io"
 	nethttp "net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -488,5 +490,32 @@ func TestFR_API_02_APIKeyNeverPrinted(t *testing.T) {
 	r := run(t, a, nil, nil, "liquidation", "cure", "req-5")
 	if strings.Contains(r.Out+r.ErrOut, "sekret") {
 		t.Fatal("api key printed")
+	}
+}
+
+// dirRunner is a Runner that also writes a benchmark directory (report.md and extra files).
+type dirRunner struct {
+	fakeRunner
+	dir string
+}
+
+func (d *dirRunner) BenchDir(_ context.Context, dir string) error {
+	d.dir = dir
+	return os.WriteFile(filepath.Join(dir, "extra.csv"), []byte("a,b\n"), 0o600)
+}
+
+// D-130 (3): with -o, a Runner that can write a directory writes the report and its extra files itself.
+func TestFR_API_02_BenchRunOutDirUsesTheDirectoryRunner(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "bench")
+	dr := &dirRunner{}
+	r := run(t, nil, nil, dr, "bench", "run", "-o", dir)
+	if r.Code != 0 || dr.dir != dir {
+		t.Fatalf("%+v dir=%q", r, dr.dir)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "extra.csv")); err != nil {
+		t.Errorf("extra file not written: %v", err)
+	}
+	if dr.bench != 0 {
+		t.Errorf("the plain Bench was also called %d times", dr.bench)
 	}
 }

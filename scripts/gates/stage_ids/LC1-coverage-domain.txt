@@ -1,0 +1,6 @@
+# Requirement IDs owned by lane LC1-coverage-domain (Stage 6, internal/domain/coverage).
+# D-106 (restore-to-target sizing, T >= 1-d is ErrInvalidValue) is specified by TestD106_ in internal/domain/coverage.
+FR-COV-01
+FR-COV-02
+FR-COV-03
+FR-COV-04

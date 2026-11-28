@@ -99,6 +99,11 @@ func (v *validator) validate(c Config) {
 	v.bpRange("liquidation.underwater_ltv_bp", c.Liquidation.UnderwaterLTVBP, 1, 100000)
 	v.bpRange("liquidation.target_buffer_bp", c.Liquidation.TargetBufferBP, 0, 10000)
 
+	v.bpRange("coverage.stress_drop_bp", c.Coverage.StressDropBP, 1, 9999)
+	v.bpRange("coverage.min_ratio_bp", c.Coverage.MinRatioBP, 0, maxCoverageBP)
+	v.positive("coverage.publish_interval", c.Coverage.PublishInterval)
+	v.positive("coverage.valid_until_margin", c.Coverage.ValidUntilMargin)
+
 	v.positive("auction.duration", c.Auction.Duration)
 	v.positive("auction.indicative_interval", c.Auction.IndicativeInterval)
 	if c.Auction.IndicativeInterval > c.Auction.Duration {
@@ -147,10 +152,12 @@ func (v *validator) validate(c Config) {
 		}
 		v.nonEmpty(p+".address", ve.Address)
 		v.address(p+".address", ve.Address)
+		v.venueLLTVs(p, ve)
 		if seenVenue[ve.ID] {
 			v.failf("%s duplicates venue id %q", p, ve.ID)
 		}
 		seenVenue[ve.ID] = true
+		v.discountCapRoom(c, ve)
 	}
 
 	if c.Concurrency.MaxConflictRetries < 0 {
@@ -192,6 +199,7 @@ func (v *validator) validate(c Config) {
 	if c.Backtest.StressTopUpBP > c.Backtest.StressThresholdBP {
 		v.failf("backtest.stress_top_up_bp %d exceeds stress_threshold_bp %d", c.Backtest.StressTopUpBP, c.Backtest.StressThresholdBP)
 	}
+	v.bpRange("backtest.stress_discount_cap_bp", c.Backtest.StressDiscountCapBP, 1, 10000)
 	v.bpRange("backtest.baseline_b_participation_bp", c.Backtest.BaselineBParticipationBP, 1, 10000)
 	v.nonEmpty("backtest.positions_file", c.Backtest.PositionsFile)
 	v.sweeps(c.Backtest)
@@ -230,6 +238,48 @@ func (v *validator) sweeps(b Backtest) {
 	if b.LLTVSweepSpreadBP < 1 || b.LLTVSweepSpreadBP >= lowest {
 		v.failf("backtest.lltv_sweep_spread_bp must be in [1, %d) (below the lowest lltv), got %d", lowest, b.LLTVSweepSpreadBP)
 	}
+	v.gridSweeps(b)
+}
+
+// maxCommitmentDiscountBP is the largest discount of a commitment (FR-COM-02).
+const maxCommitmentDiscountBP = 5000
+
+// maxCapacitySweepBP is the largest committed capacity of the benchmark grid, 500% of the asset's collateral (D-130).
+const maxCapacitySweepBP = 50000
+
+// gridSweeps validates the benchmark grid of FR-BL-14: the lltvBoost list (below 100%, since a venue's lltv is below
+// 1e18), the fixed lltvBase (not above the lowest boost), the capacity levels and the provider discounts.
+func (v *validator) gridSweeps(b Backtest) {
+	if len(b.LLTVBoostSweepBP) == 0 {
+		v.failf("backtest.lltv_boost_sweep_bp must not be empty")
+	}
+	lowest := 10000
+	for i, l := range b.LLTVBoostSweepBP {
+		v.bpRange(fmt.Sprintf("backtest.lltv_boost_sweep_bp[%d]", i), l, 1, 9999)
+		lowest = min(lowest, l)
+	}
+	if b.LLTVSweepSpreadBP >= lowest {
+		v.failf("backtest.lltv_sweep_spread_bp %d must be below the lowest lltv_boost_sweep_bp %d", b.LLTVSweepSpreadBP, lowest)
+	}
+	if b.LLTVBaseBP < 1 || (len(b.LLTVBoostSweepBP) > 0 && b.LLTVBaseBP > lowest) {
+		v.failf("backtest.lltv_base_bp must be in [1, %d] (not above the lowest lltv_boost_sweep_bp), got %d", lowest, b.LLTVBaseBP)
+	}
+	if len(b.CapacitySweepBP) == 0 {
+		v.failf("backtest.capacity_sweep_bp must not be empty")
+	}
+	for i, c := range b.CapacitySweepBP {
+		v.bpRange(fmt.Sprintf("backtest.capacity_sweep_bp[%d]", i), c, 1, maxCapacitySweepBP)
+	}
+	if len(b.DiscountSweepBP) == 0 {
+		v.failf("backtest.discount_sweep_bp must not be empty")
+	}
+	for i, d := range b.DiscountSweepBP {
+		v.bpRange(fmt.Sprintf("backtest.discount_sweep_bp[%d]", i), d, 1, maxCommitmentDiscountBP)
+	}
+	if b.CalibratedStressMultiplierPermille < 1 || b.CalibratedStressMultiplierPermille > 100000 {
+		v.failf("backtest.calibrated_stress_multiplier_permille must be in [1, 100000], got %d", b.CalibratedStressMultiplierPermille)
+	}
+	v.bpRange("backtest.calibrated_stress_floor_bp", b.CalibratedStressFloorBP, 1, 9999)
 }
 
 func sortedKeys(m map[string]int) []string {
@@ -239,4 +289,43 @@ func sortedKeys(m map[string]int) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// maxCoverageBP mirrors coverage.MaxBP (FR-COV-01); a test pins the two together,
+// since config imports no domain package.
+const maxCoverageBP = 1_000_000
+
+// venueLLTVs validates the two-threshold gate parameters of a ref venue (FR-COV-08,
+// D-107): lltv_base <= lltv_boost < 10000 and min_coverage_bp <= coverage.MaxBP.
+// All three zero means the venue does not configure the gate.
+func (v *validator) venueLLTVs(p string, ve EVMVenue) {
+	if ve.LLTVBase == 0 && ve.LLTVBoost == 0 && ve.MinCoverageBP == 0 {
+		return
+	}
+	if ve.Kind != VenueKindRef {
+		v.failf("%s: lltv_base, lltv_boost and min_coverage_bp apply to kind %q only", p, VenueKindRef)
+		return
+	}
+	v.bpRange(p+".lltv_boost", ve.LLTVBoost, 1, 9999)
+	v.bpRange(p+".lltv_base", ve.LLTVBase, 1, 9999)
+	if ve.LLTVBase > ve.LLTVBoost {
+		v.failf("%s.lltv_base %d exceeds lltv_boost %d", p, ve.LLTVBase, ve.LLTVBoost)
+	}
+	v.bpRange(p+".min_coverage_bp", ve.MinCoverageBP, 0, maxCoverageBP)
+}
+
+// discountCapRoom applies D-106 to a ref venue with a configured gate: its discount cap d (the per-market entry,
+// else the default) must be below 10000 - (lltv_boost - liquidation.target_buffer_bp), so that the restore target
+// T stays below 1 - d. A venue whose LLTV the file does not carry is not checked.
+func (v *validator) discountCapRoom(c Config, ve EVMVenue) {
+	if ve.Kind != VenueKindRef || ve.LLTVBoost < 1 {
+		return
+	}
+	name, limit := "liquidation.default_discount_cap_bp (market "+ve.ID+")", c.Liquidation.DefaultDiscountCapBP
+	if m, ok := c.Liquidation.DiscountCapBPByMarket[ve.ID]; ok {
+		name, limit = "liquidation.discount_cap_bp_by_market["+ve.ID+"]", m
+	}
+	if bound := 10000 - (ve.LLTVBoost - c.Liquidation.TargetBufferBP); limit >= bound {
+		v.failf("%s is %d, must be below %d (10000 - (lltv_boost %d - liquidation.target_buffer_bp %d), D-106)", name, limit, bound, ve.LLTVBoost, c.Liquidation.TargetBufferBP)
+	}
 }

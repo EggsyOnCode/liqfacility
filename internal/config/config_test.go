@@ -26,7 +26,7 @@ func TestNFR_11_DefaultsMatchSRS(t *testing.T) {
 		{"reservation ttl FR-COM-07", c.Capacity.ReservationTTL, 15 * time.Minute},
 		{"staleness FR-LIQ-05", c.Pricing.StalenessLimit, 60 * time.Second},
 		{"lead time FR-COM-02", c.Capacity.LeadTime, time.Hour},
-		{"max window", c.Capacity.MaxWindow, 72 * time.Hour},
+		{"max window", c.Capacity.MaxWindow, 120 * time.Hour},
 		{"auction duration FR-AUC-02", c.Auction.Duration, 15 * time.Minute},
 		{"reopening phase D-07", c.Market.ReopeningAuctionDuration, 15 * time.Minute},
 		{"indicative interval FR-AUC-02", c.Auction.IndicativeInterval, 30 * time.Second},

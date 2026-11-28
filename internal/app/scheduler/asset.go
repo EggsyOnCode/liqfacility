@@ -160,7 +160,13 @@ func (s *Service) publish(ctx context.Context, asset shared.AssetID, phase share
 		if err != nil {
 			return err
 		}
-		st.Assets = upsert(st.Assets, ports.AssetPhaseState{Asset: asset, Phase: phase, ValidUntil: until, PublishedAt: at.UTC()})
+		var keys []string
+		for _, a := range st.Assets {
+			if a.Asset == asset {
+				keys = a.CoverageTriggers // the coverage keys survive a phase publication (FR-COV-05)
+			}
+		}
+		st.Assets = upsert(st.Assets, ports.AssetPhaseState{Asset: asset, Phase: phase, ValidUntil: until, PublishedAt: at.UTC(), CoverageTriggers: keys})
 		if err := tx.SchedulerState().Save(ctx, st, ver); err != nil {
 			return err
 		}

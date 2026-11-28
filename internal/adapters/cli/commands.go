@@ -242,6 +242,12 @@ func benchRun(e *exec, args []string) error {
 	if dir == "" {
 		return e.env.Runner.Bench(e.ctx, e.env.Stdout)
 	}
+	if dr, ok := e.env.Runner.(DirRunner); ok {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return err
+		}
+		return dr.BenchDir(e.ctx, dir)
+	}
 	var report bytes.Buffer
 	if err := e.env.Runner.Bench(e.ctx, &report); err != nil {
 		return err

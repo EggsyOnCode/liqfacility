@@ -819,3 +819,32 @@ type AuctionOrderWithdrawn struct {
 
 // Name returns NameAuctionOrderWithdrawn.
 func (AuctionOrderWithdrawn) Name() string { return NameAuctionOrderWithdrawn }
+
+// ---- Coverage ----
+
+// CoveragePublished is raised by the scheduler (app layer) each time it publishes
+// an asset's coverage through VenueGateway.PublishCoverage (FR-COV-05, D-107). The
+// AggregateID is the asset's String form.
+type CoveragePublished struct {
+	Meta
+	// Asset is the asset whose coverage was published.
+	Asset shared.AssetID
+	// CoverageBP is the published coverage in basis points, at most coverage.MaxBP.
+	CoverageBP int64
+	// Available is the unreserved committed quantity the value was computed from.
+	Available shared.Quantity
+	// StressSale is the stress sale quantity the value was computed against.
+	StressSale shared.Quantity
+	// StressPrice is the stressed reference price.
+	StressPrice shared.Price
+	// WindowStart is the start of the target closed window.
+	WindowStart time.Time
+	// ValidUntil is the exclusive instant the published value expires (FR-COV-06).
+	ValidUntil time.Time
+	// Trigger is the trigger key: the transition instant, the interval instant or the
+	// triggering event ID (FR-COV-05).
+	Trigger string
+}
+
+// Name returns NameCoveragePublished.
+func (CoveragePublished) Name() string { return NameCoveragePublished }

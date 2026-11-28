@@ -68,7 +68,7 @@ func Deploy(t testing.TB, c *Chain, spec Spec) *Facility {
 		}
 		oracle := c.Deploy(t, "ReplayPriceOracle", op)
 		lltv := new(big.Int).Mul(big.NewInt(m.LLTVBP), big.NewInt(1e14)) // bp to 1e18 WAD
-		rv := c.Deploy(t, "RefVenue", f.USDC.Addr, f.Tokens[m.Asset].Addr, lltv, oracle.Addr, f.Phases.Addr, op, f.Escrow.Addr)
+		rv := c.Deploy(t, "RefVenue", f.USDC.Addr, f.Tokens[m.Asset].Addr, lltv, lltv, uint32(10000), oracle.Addr, f.Phases.Addr, op, f.Escrow.Addr)
 		f.Escrow.SendOperator(t, "setVenue", rv.Addr, true)
 		f.Markets = append(f.Markets, &Market{Spec: m, RefVenue: rv, Oracle: oracle})
 	}

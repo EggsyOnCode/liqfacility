@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/EggsyOnCode/liqfacility/internal/domain/coverage"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 	"github.com/EggsyOnCode/liqfacility/internal/ports"
 )
@@ -38,12 +39,19 @@ type Venue struct {
 	marks        map[posKey]time.Time // validUntil of the queue mark
 	phases       map[shared.AssetID]phaseEntry
 	publications []PhasePublication
+	coverage     map[shared.AssetID]coverageEntry
+	coveragePubs []CoveragePublication
 	notified     []Notification
 }
 
 type posKey struct {
 	venue shared.VenueID
 	pos   shared.PositionID
+}
+
+type coverageEntry struct {
+	bp         int64
+	validUntil time.Time
 }
 
 type phaseEntry struct {
@@ -68,6 +76,7 @@ func New(clock ports.Clock) *Venue {
 		positions: map[posKey]*position{},
 		marks:     map[posKey]time.Time{},
 		phases:    map[shared.AssetID]phaseEntry{},
+		coverage:  map[shared.AssetID]coverageEntry{},
 	}
 }
 
@@ -152,6 +161,51 @@ func (v *Venue) PublishPhase(_ context.Context, asset shared.AssetID, phase shar
 	defer v.mu.Unlock()
 	v.phases[asset] = phaseEntry{phase: phase, validUntil: validUntil}
 	v.publications = append(v.publications, PhasePublication{Asset: asset, Phase: phase, ValidUntil: validUntil, At: now})
+	return nil
+}
+
+// CoveragePublication is one PublishCoverage call as recorded by the venue.
+type CoveragePublication struct {
+	Asset      shared.AssetID
+	CoverageBP int64
+	ValidUntil time.Time
+	// At is the clock's Now when the coverage was published.
+	At time.Time
+}
+
+// CoverageOf is the coverage the venue reads for an asset now: the published value before its exclusive validUntil and
+// 0 from validUntil on and for an asset with no publication (fail safe, FR-COV-07).
+func (v *Venue) CoverageOf(asset shared.AssetID) int64 {
+	now := v.clock.Now()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	e, ok := v.coverage[asset]
+	if !ok || !now.Before(e.validUntil) {
+		return 0
+	}
+	return e.bp
+}
+
+// CoveragePublications returns a copy of the PublishCoverage log in call order.
+func (v *Venue) CoveragePublications() []CoveragePublication {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]CoveragePublication(nil), v.coveragePubs...)
+}
+
+// PublishCoverage implements ports.VenueGateway: it stores the value and its exclusive validUntil for the asset.
+func (v *Venue) PublishCoverage(_ context.Context, asset shared.AssetID, coverageBP int64, validUntil time.Time) error {
+	if !asset.IsValid() || coverageBP < 0 || coverageBP > coverage.MaxBP || validUntil.IsZero() {
+		return fmt.Errorf("%w: coverage publication needs asset, coverage in [0, MaxBP] and validUntil", shared.ErrInvalidValue)
+	}
+	now := v.clock.Now()
+	if !validUntil.After(now) {
+		return fmt.Errorf("%w: coverage validUntil is not in the future", shared.ErrInvalidValue)
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.coverage[asset] = coverageEntry{bp: coverageBP, validUntil: validUntil}
+	v.coveragePubs = append(v.coveragePubs, CoveragePublication{Asset: asset, CoverageBP: coverageBP, ValidUntil: validUntil, At: now})
 	return nil
 }
 

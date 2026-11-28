@@ -29,10 +29,6 @@ var syntheticFiles = []string{"02_moderate_shock.yaml", "03_severe_shock.yaml"}
 // syntheticSymbol is the asset of the synthetic scenarios that carries the positions.
 const syntheticSymbol = "TSLAx"
 
-// unverifiedGaps are the weekends whose Monday gap cannot be confirmed from the
-// repository data (PROVISIONAL D-L7-04a).
-var unverifiedGaps = []string{"NVDA 2026-11-20"}
-
 // latest selects the newest impact capture.
 var latest = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -66,6 +62,8 @@ type scenarioRun struct {
 	// lltv holds the 1x outcomes of the LLTV sweep, one entry per swept LLTV in order (D-98).
 	lltv    []lltvOutcomes
 	dReason string
+	// grid is the benchmark grid of the scenario (FR-BL-14); nil outside the grid.
+	grid *gridRes
 }
 
 // lltvOutcomes are the outcomes of every strategy at one swept LLTV.
@@ -76,6 +74,8 @@ type lltvOutcomes struct {
 
 // bench holds everything loaded and computed for one report.
 type bench struct {
+	opts       Options
+	err        error
 	root       string
 	cfg        config.Config
 	bcfg       baselines.Config
@@ -90,20 +90,36 @@ type bench struct {
 	// noCurve maps a symbol without an exit-depth curve to the reason.
 	noCurve    map[string]string
 	lltvRuns   []runner.LLTVRun
+	boostRuns  []runner.LLTVRun
+	facSlots   chan struct{}
 	stressed   []runner.StressWeekend
 	nightsSel  []runner.StressWeekend
 	real       []*scenarioRun
 	nights     []*scenarioRun
 	synthetic  []*scenarioRun
 	chainlinks int
+	// calib is the calibrated stress drop of each asset (D-130 (4)), by asset symbol.
+	calib map[string]runner.StressCalibration
+	// series is the analytic vs simulated required capacity series, computed once (D-130 (6)).
+	series     []seriesRow
+	seriesDone bool
 }
 
-func load(ctx context.Context, root string) (*bench, error) {
+func load(ctx context.Context, root string, opts Options) (*bench, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	b := &bench{root: root, cfg: config.Default(), dirs: map[string]string{}, noCurve: map[string]string{}}
+	b := &bench{opts: opts, root: root, cfg: config.Default(), dirs: map[string]string{}, noCurve: map[string]string{}, facSlots: newFacilitySlots()}
+	switch {
+	case opts.Backtest != nil:
+		b.cfg.Backtest = *opts.Backtest
+	case opts.Grid == GridReduced:
+		b.cfg.Backtest = ReducedBacktest()
+	}
 	var err error
+	if err = b.cfg.Validate(); err != nil {
+		return nil, err
+	}
 	if b.bcfg, b.sweep, b.hedges, err = benchConfig(b.cfg.Backtest); err != nil {
 		return nil, err
 	}
@@ -127,8 +143,29 @@ func load(ctx context.Context, root string) (*bench, error) {
 	if b.lltvRuns, err = runner.LLTVSweepRuns(b.positions, b.cfg.Backtest.LTV, b.cfg.Backtest.LLTVSweepBP, b.cfg.Backtest.LLTVSweepSpreadBP); err != nil {
 		return nil, err
 	}
+	if b.boostRuns, err = runner.LLTVSweepRuns(b.positions, b.cfg.Backtest.LTV, b.cfg.Backtest.LLTVBoostSweepBP, b.cfg.Backtest.LLTVSweepSpreadBP); err != nil {
+		return nil, err
+	}
+	if err = b.calibrate(); err != nil {
+		return nil, err
+	}
 	b.chainlinks = countChainlink(filepath.Join(root, "testdata"))
 	return b, nil
+}
+
+// calibrate computes the calibrated stress drop of every asset of the report from the committed weekends and weeknights
+// (D-130 (4)).
+func (b *bench) calibrate() error {
+	all := append(append([]runner.Weekend{}, b.weekends...), b.weeknights...)
+	b.calib = map[string]runner.StressCalibration{}
+	for _, sym := range reportSymbols {
+		c, err := runner.CalibrateStress(sym, all, int64(b.cfg.Backtest.CalibratedStressMultiplierPermille), int64(b.cfg.Backtest.CalibratedStressFloorBP))
+		if err != nil {
+			return err
+		}
+		b.calib[sym] = c
+	}
+	return nil
 }
 
 // loadData reads the weekends (TSLA, NVDA, META and COIN, MSTR), the weeknight closures and the positions file.
@@ -256,8 +293,10 @@ func (b *bench) run(ctx context.Context) error {
 	if b.real, err = b.closures(ctx, b.stressed, kindWeekend); err != nil {
 		return err
 	}
-	if b.nights, err = b.closures(ctx, b.nightsSel, kindWeeknight); err != nil {
-		return err
+	if !b.opts.GridOnly || b.inGrid(kindWeeknight) {
+		if b.nights, err = b.closures(ctx, b.nightsSel, kindWeeknight); err != nil {
+			return err
+		}
 	}
 	b.synthetic = make([]*scenarioRun, len(syntheticFiles))
 	return parallel(ctx, len(syntheticFiles), func(i int) error {
@@ -357,14 +396,21 @@ func (b *bench) closure(ctx context.Context, class runner.Classification, kind r
 		r.dReason = "no perp-reconstructed reference path to build the facility scenario"
 	}
 	r.input = base
-	if err = b.compute(ctx, r); err != nil {
-		return nil, err
-	}
-	if w.HasPerp && kind == kindWeekend {
-		if err = b.runLLTVSweep(ctx, r); err != nil {
+	if !b.opts.GridOnly {
+		if err = b.compute(ctx, r); err != nil {
 			return nil, err
 		}
-		err = b.sensitivity(ctx, r, w)
+		if w.HasPerp && kind == kindWeekend {
+			if err = b.runLLTVSweep(ctx, r); err != nil {
+				return nil, err
+			}
+			if err = b.sensitivity(ctx, r, w); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if b.inGrid(kind) {
+		err = b.computeGrid(ctx, r)
 	}
 	return r, err
 }
@@ -510,10 +556,15 @@ func (b *bench) syntheticShock(ctx context.Context, file string) (*scenarioRun, 
 		return nil, err
 	}
 	r := &scenarioRun{title: "Synthetic shock " + sc.Name, kind: kindShock, input: in}
-	if err = b.compute(ctx, r); err != nil {
-		return nil, err
+	if !b.opts.GridOnly {
+		if err = b.compute(ctx, r); err != nil {
+			return nil, err
+		}
+		if err = b.shockLLTVSweep(ctx, r, sc); err != nil {
+			return nil, err
+		}
 	}
-	if err = b.shockLLTVSweep(ctx, r, sc); err != nil {
+	if err = b.computeGrid(ctx, r); err != nil {
 		return nil, err
 	}
 	return r, nil

@@ -6,13 +6,16 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/EggsyOnCode/liqfacility/internal/config"
 )
 
 // Output is the rendered benchmark: one Markdown document plus optional extra files.
 type Output struct {
 	// Markdown is docs/benchmark/report.md.
 	Markdown []byte
-	// Files are extra files (charts) by path relative to the report directory; empty when charts are inline sparklines.
+	// Files are extra files by path relative to the report directory: the chart-ready required capacity series (required_capacity.csv, D-130);
+	// the charts themselves are inline sparklines.
 	Files map[string][]byte
 }
 
@@ -30,15 +33,70 @@ type Output struct {
 // moderate_shock" / "### Synthetic shock severe_shock" (testdata/scenarios/02_ and 03_),
 // then "## Chainlink comparison" and "## Caveats". Strategy D on a real weekend runs
 // through runner.BuildWeekend and baselines.RunFacility.
+//
+// Generate runs the full grid of FR-BL-14 (`make bench`); GenerateWith selects the reduced fixture grid.
 func Generate(ctx context.Context, root string) (*Output, error) {
-	b, err := load(ctx, root)
+	return GenerateWith(ctx, root, Options{})
+}
+
+// Grid selects how much of the FR-BL-14 grid a run covers.
+type Grid string
+
+// The grids. The zero value of Options.Grid is the full grid.
+const (
+	// GridFull sweeps the configured grid (config.Default: lltvBoost 60..85%, capacity 5..50%, discount 200..500 bp,
+	// impact 0.5x..2x, hedging 0..150 bp) over every stressed weekend, stressed weeknight and both shocks.
+	GridFull Grid = "full"
+	// GridReduced is the fixture grid of the tests (ReducedBacktest) over the stressed weekends and both shocks; every
+	// section, rule and caveat is the same, so the committed fixture exercises the whole report quickly.
+	GridReduced Grid = "reduced"
+)
+
+// Options configures GenerateWith.
+type Options struct {
+	// Grid is GridFull (default) or GridReduced.
+	Grid Grid
+	// Backtest, when non-nil, replaces the backtest configuration of the grid (the swept values); it must validate.
+	Backtest *config.Backtest
+	// GridOnly renders only the six sections of FR-BL-15 and skips the other sections' computations (used by tests that
+	// count facility runs).
+	GridOnly bool
+	// OnFacilityRun, when non-nil, is called before each facility replay of the grid; it may be called concurrently.
+	OnFacilityRun func()
+}
+
+// ReducedBacktest is the backtest configuration of GridReduced: config.Default with lltvBoost 7500 and 8500, capacity 25%
+// and a single discount of 300 bp; the impact and hedging sweeps are the defaults.
+func ReducedBacktest() config.Backtest {
+	b := config.Default().Backtest
+	b.LLTVBoostSweepBP = []int{7500, 8500}
+	b.CapacitySweepBP = []int{2500}
+	b.DiscountSweepBP = []int{300}
+	return b
+}
+
+// GenerateWith is Generate with options. It is deterministic like Generate: the scenarios run on goroutines but every
+// result is collected in a fixed order.
+func GenerateWith(ctx context.Context, root string, opts Options) (*Output, error) {
+	switch opts.Grid {
+	case "", GridFull:
+		opts.Grid = GridFull
+	case GridReduced:
+	default:
+		return nil, fmt.Errorf("report: unknown grid %q", opts.Grid)
+	}
+	b, err := load(ctx, root, opts)
 	if err != nil {
 		return nil, err
 	}
 	if err := b.run(ctx); err != nil {
 		return nil, err
 	}
-	return &Output{Markdown: b.render()}, nil
+	md := b.render()
+	if b.err != nil {
+		return nil, fmt.Errorf("report: %w", b.err)
+	}
+	return &Output{Markdown: md, Files: map[string][]byte{requiredCapacityCSV: b.csv()}}, nil
 }
 
 // WriteDir creates dir (and parents) and writes report.md and every extra file under it.

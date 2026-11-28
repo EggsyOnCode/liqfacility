@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/EggsyOnCode/liqfacility/internal/app"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
@@ -105,7 +106,10 @@ func (d *driver) postCommitment(ctx context.Context, a scenario.Action) error {
 	}
 	win, err := shared.NewCapacityWindow(a.WindowStart, a.WindowEnd, d.sys.Config.MaxWindow)
 	if err != nil {
-		return err
+		// D-140: a window the config cannot hold is a setup error, never an ordinary refusal; the
+		// sentinel is dropped on purpose so the run fails instead of silently making no fills.
+		return fmt.Errorf("commitment window %s..%s exceeds capacity.max_window %s or is invalid: %v",
+			a.WindowStart.Format(time.RFC3339), a.WindowEnd.Format(time.RFC3339), d.sys.Config.MaxWindow, err)
 	}
 	id, err := d.sys.Facility.Capacity.PostCommitment(ctx, app.PostCommitment{
 		IdempotencyKey: "scn-" + a.Ref, ProviderID: d.providers[a.Provider], Asset: d.assets[a.Asset],

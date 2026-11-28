@@ -65,6 +65,12 @@ type VenueGateway interface {
 	// in config.EVM.PhaseOracleAddress) shared by every venue that reads it, and a
 	// gateway that fronts several venues publishes once per asset (D-66).
 	PublishPhase(ctx context.Context, asset shared.AssetID, phase shared.MarketPhase, validUntil time.Time) error
+	// PublishCoverage publishes an asset's coverage in basis points (at most
+	// coverage.MaxBP) with the exclusive instant it expires; after it the on-chain
+	// value reads 0 (fail safe, FR-COV-06, FR-COV-07, D-107). Like PublishPhase it
+	// takes no VenueID: one PhaseOracle is shared by every venue (D-66). The evm
+	// gateway writes validUntil - 1s on-chain (D-L13-02(d)).
+	PublishCoverage(ctx context.Context, asset shared.AssetID, coverageBP int64, validUntil time.Time) error
 	// MarkQueued marks a position queued at the venue, blocking withdrawCollateral
 	// and borrow for it. The mark lapses at validUntil so a dead facility cannot
 	// trap borrowers (D-25, FR-VEN-03). Calling it again extends the mark.

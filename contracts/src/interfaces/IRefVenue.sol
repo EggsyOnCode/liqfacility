@@ -115,6 +115,9 @@ interface IRefVenue is IFacilityVenue {
     /// @param positionId The queued position.
     error PositionQueued(bytes32 positionId);
 
+    /// @notice Thrown when a borrow or withdrawal is refused by the coverage gate (FR-COV-08).
+    error BorrowAboveGatedLltv();
+
     /// @notice Thrown when an action would leave the position unhealthy, or when `liquidate` is
     ///         called on a healthy position.
     error HealthCheckFailed();
@@ -137,9 +140,23 @@ interface IRefVenue is IFacilityVenue {
     /// @return The collateral token address.
     function collateralToken() external view returns (address);
 
-    /// @notice The liquidation loan-to-value, scaled by 1e18.
+    /// @notice The liquidation loan-to-value, scaled by 1e18. Equal to {lltvBoost} (FR-COV-08).
     /// @return The LLTV.
     function lltv() external view returns (uint256);
+
+    /// @notice The LTV ceiling for new borrowing and withdrawals while coverage is invalid or below
+    ///         {minCoverageBps}, scaled by 1e18 (FR-COV-08).
+    /// @return The base LLTV.
+    function lltvBase() external view returns (uint256);
+
+    /// @notice The LTV ceiling for new borrowing and withdrawals while coverage is valid and at
+    ///         least {minCoverageBps}, and the liquidation threshold always, scaled by 1e18.
+    /// @return The boost LLTV.
+    function lltvBoost() external view returns (uint256);
+
+    /// @notice The minimum `PhaseOracle.coverageOf` value that unlocks {lltvBoost} (FR-COV-08).
+    /// @return The minimum coverage in basis points.
+    function minCoverageBps() external view returns (uint32);
 
     /// @notice The `IPhaseOracle` consulted by `liquidate`.
     /// @return The phase oracle address.

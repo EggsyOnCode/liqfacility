@@ -16,7 +16,7 @@ market:
 
 capacity:
   reservation_ttl: 15m              # FR-COM-07
-  max_window: 72h                   # FR-COM-02
+  max_window: 120h                  # FR-COM-02, D-141: a holiday weekend closure is 89.5h
   lead_time: 1h                     # FR-COM-02
   min_discount_bp: 1                # FR-COM-02
   max_discount_bp: 5000             # FR-COM-02
@@ -45,6 +45,12 @@ settlement:
 phase_oracle:
   valid_until_margin: 5m            # D-25
 
+coverage:                           # D-107, FR-COV-11
+  stress_drop_bp: 1500              # stress move applied to the reference price, 1..9999
+  min_ratio_bp: 10000               # minimum coverage that unlocks a RefVenue's boost LLTV, at most 1000000
+  publish_interval: 15m             # interval publications, aligned to multiples since the Unix epoch
+  valid_until_margin: 30m           # validUntil = computedAt + publish_interval + margin, capped at the window end
+
 evm:
   chain_id: 8453                    # Base
   confirmations: 10                 # D-26
@@ -63,6 +69,9 @@ evm:
   #   - id: ref-venue
   #     kind: ref                          # ref or morpho
   #     address: "0x..."
+  #     lltv_base: 7500                      # ref only, FR-COV-08: ceiling for new borrowing without coverage (bp)
+  #     lltv_boost: 8000                     # ref only: liquidation threshold and ceiling with coverage (bp), base <= boost < 10000
+  #     min_coverage_bp: 10000               # ref only: coverage that unlocks lltv_boost, at most 1000000
 
 concurrency:
   max_conflict_retries: 3           # NFR-04
@@ -95,6 +104,12 @@ backtest:
   hedge_cost_sweep_bp: [0, 50, 150]          # D-94: hedging cost, bp of seized value
   lltv_sweep_bp: [6000, 7000, 7500, 8000, 8500]   # D-98
   lltv_sweep_spread_bp: 1000                 # D-98: the book spans LLTV-1000bp .. LLTV
+  lltv_boost_sweep_bp: [6000, 7000, 7500, 8000, 8500]   # FR-BL-14: lltvBoost of the benchmark grid
+  lltv_base_bp: 6000                         # FR-BL-13: lltvBase, fixed across the grid
+  capacity_sweep_bp: [500, 1000, 2500, 5000, 7500, 10000, 15000] # FR-BL-14, D-130: committed capacity, bp of the asset's total collateral (>= 7500 is capital-heavy)
+  calibrated_stress_multiplier_permille: 1500 # D-130: calibrated stress = 1.5x the worst downside closure move of the asset
+  calibrated_stress_floor_bp: 500            # D-130: ... floored at 5% (coverage.stress_drop_bp 15% stays as the sensitivity)
+  discount_sweep_bp: [200, 300, 500]         # FR-BL-14: provider discount
   ltv:                                       # D-36
     start_bp: 5000
     end_bp: 0                                # 0 = each market's maximum LTV

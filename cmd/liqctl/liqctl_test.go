@@ -31,18 +31,21 @@ func TestFR_BT_01_NewRunnerBacktestRunsTheScenario(t *testing.T) {
 	}
 }
 
-// FR-BL-06: the benchmark runner renders the committed report.
+// FR-BL-06: the benchmark runner renders the committed report. LIQCTL_BENCH_GRID=reduced selects the reduced fixture
+// grid (FR-BL-14), which keeps make ci fast and is committed as testdata/benchmark/report_reduced.md; `make bench` runs the
+// full grid into docs/benchmark/report.md.
 func TestFR_BL_06_NewRunnerBenchWritesTheReport(t *testing.T) {
+	t.Setenv("LIQCTL_BENCH_GRID", "reduced")
 	var out bytes.Buffer
 	if err := newRunner(root).Bench(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(root, "docs", "benchmark", "report.md"))
+	want, err := os.ReadFile(filepath.Join(root, "testdata", "benchmark", "report_reduced.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(out.Bytes(), want) {
-		t.Fatal("Bench output differs from docs/benchmark/report.md")
+		t.Fatal("Bench output differs from testdata/benchmark/report_reduced.md")
 	}
 }
 
@@ -138,6 +141,7 @@ func TestFR_BT_04_MakefileDeterminismTarget(t *testing.T) {
 
 // FR-BL-06 and FR-BL-07: the real binary runs the benchmark, twice with identical bytes, to stdout and with -o dir.
 func TestFR_BL_07_LiqctlBenchRunIsByteIdentical(t *testing.T) {
+	t.Setenv("LIQCTL_BENCH_GRID", "reduced")
 	bin := buildLiqctl(t)
 	a, errA, err := runLiqctl(t, bin, "bench", "run")
 	if err != nil {
@@ -185,5 +189,40 @@ func TestFR_BL_06_MakefileBenchTarget(t *testing.T) {
 	phony := regexp.MustCompile(`(?m)^\.PHONY:.*\bbench\b`)
 	if !phony.MatchString(string(mk)) {
 		t.Error("bench must be declared .PHONY")
+	}
+}
+
+// FR-BL-14: an unknown LIQCTL_BENCH_GRID is an error naming the variable, never a silent fallback to one of the grids.
+func TestFR_BL_14_BenchGridEnvironmentValueIsValidated(t *testing.T) {
+	t.Setenv("LIQCTL_BENCH_GRID", "huge")
+	var out bytes.Buffer
+	err := newRunner(root).Bench(context.Background(), &out)
+	if err == nil || !strings.Contains(err.Error(), "LIQCTL_BENCH_GRID") {
+		t.Fatalf("err = %v, want one naming LIQCTL_BENCH_GRID", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("%d bytes written on error", out.Len())
+	}
+}
+
+// D-130 (3): `bench run -o dir` also writes the chart-ready required capacity series next to report.md, deterministically.
+func TestFR_BL_15_LiqctlBenchRunOutDirWritesTheRequiredCapacityCSV(t *testing.T) {
+	t.Setenv("LIQCTL_BENCH_GRID", "reduced")
+	bin := buildLiqctl(t)
+	dir := filepath.Join(t.TempDir(), "bench")
+	if _, stderr, err := runLiqctl(t, bin, "bench", "run", "-o", dir); err != nil {
+		t.Fatalf("-o run: %v\n%s", err, stderr)
+	}
+	csv, err := os.ReadFile(filepath.Join(dir, "required_capacity.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(csv)), "\n")
+	if lines[0] != "lltv_bp,stress,asset,stress_drop_bp,analytic_bp,simulated_bp,difference_bp" || len(lines) < 5 {
+		t.Fatalf("required_capacity.csv = %q", csv)
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "report.md"))
+	if err != nil || !strings.Contains(string(md), "required_capacity.csv") {
+		t.Fatalf("report.md does not point at the CSV (%v)", err)
 	}
 }

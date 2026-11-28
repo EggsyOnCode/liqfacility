@@ -38,7 +38,7 @@ type IPhaseOraclePhaseRecord struct {
 
 // PhaseOracleMetaData contains all meta data concerning the PhaseOracle contract.
 var PhaseOracleMetaData = &bind.MetaData{
-	ABI: "[{\"type\":\"constructor\",\"inputs\":[{\"name\":\"operator_\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"isOpenMarketLiquidationAllowed\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"operator\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"phaseOf\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"recordOf\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"record\",\"type\":\"tuple\",\"internalType\":\"structIPhaseOracle.PhaseRecord\",\"components\":[{\"name\":\"phase\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"publishedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"}]},{\"name\":\"expired\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"setOperator\",\"inputs\":[{\"name\":\"newOperator\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"setPhase\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"phase\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"event\",\"name\":\"OperatorChanged\",\"inputs\":[{\"name\":\"previousOperator\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"newOperator\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"PhasePublished\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"phase\",\"type\":\"uint8\",\"indexed\":false,\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"},{\"name\":\"publishedAt\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"NotOperator\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"ValidUntilNotInFuture\",\"inputs\":[{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"nowTimestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"}]}]",
+	ABI: "[{\"type\":\"constructor\",\"inputs\":[{\"name\":\"operator_\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"coverageOf\",\"inputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint32\",\"internalType\":\"uint32\"}],\"stateMutability\":\"pure\"},{\"type\":\"function\",\"name\":\"isOpenMarketLiquidationAllowed\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"operator\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"phaseOf\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"recordOf\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"record\",\"type\":\"tuple\",\"internalType\":\"structIPhaseOracle.PhaseRecord\",\"components\":[{\"name\":\"phase\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"publishedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"}]},{\"name\":\"expired\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"setCoverage\",\"inputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"\",\"type\":\"uint32\",\"internalType\":\"uint32\"},{\"name\":\"\",\"type\":\"uint64\",\"internalType\":\"uint64\"}],\"outputs\":[],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"setOperator\",\"inputs\":[{\"name\":\"newOperator\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"setPhase\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"phase\",\"type\":\"uint8\",\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"event\",\"name\":\"CoverageSet\",\"inputs\":[{\"name\":\"token\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"coverageBps\",\"type\":\"uint32\",\"indexed\":false,\"internalType\":\"uint32\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"},{\"name\":\"publishedAt\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"OperatorChanged\",\"inputs\":[{\"name\":\"previousOperator\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"newOperator\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"PhasePublished\",\"inputs\":[{\"name\":\"asset\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"phase\",\"type\":\"uint8\",\"indexed\":false,\"internalType\":\"enumIPhaseOracle.Phase\"},{\"name\":\"validUntil\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"},{\"name\":\"publishedAt\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"NotOperator\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"Unimplemented\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"ValidUntilNotInFuture\",\"inputs\":[{\"name\":\"validUntil\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"nowTimestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"}]}]",
 }
 
 // PhaseOracleABI is the input ABI used to generate the binding from.
@@ -187,6 +187,37 @@ func (_PhaseOracle *PhaseOracleTransactorRaw) Transact(opts *bind.TransactOpts, 
 	return _PhaseOracle.Contract.contract.Transact(opts, method, params...)
 }
 
+// CoverageOf is a free data retrieval call binding the contract method 0x12045987.
+//
+// Solidity: function coverageOf(address ) pure returns(uint32)
+func (_PhaseOracle *PhaseOracleCaller) CoverageOf(opts *bind.CallOpts, arg0 common.Address) (uint32, error) {
+	var out []interface{}
+	err := _PhaseOracle.contract.Call(opts, &out, "coverageOf", arg0)
+
+	if err != nil {
+		return *new(uint32), err
+	}
+
+	out0 := *abi.ConvertType(out[0], new(uint32)).(*uint32)
+
+	return out0, err
+
+}
+
+// CoverageOf is a free data retrieval call binding the contract method 0x12045987.
+//
+// Solidity: function coverageOf(address ) pure returns(uint32)
+func (_PhaseOracle *PhaseOracleSession) CoverageOf(arg0 common.Address) (uint32, error) {
+	return _PhaseOracle.Contract.CoverageOf(&_PhaseOracle.CallOpts, arg0)
+}
+
+// CoverageOf is a free data retrieval call binding the contract method 0x12045987.
+//
+// Solidity: function coverageOf(address ) pure returns(uint32)
+func (_PhaseOracle *PhaseOracleCallerSession) CoverageOf(arg0 common.Address) (uint32, error) {
+	return _PhaseOracle.Contract.CoverageOf(&_PhaseOracle.CallOpts, arg0)
+}
+
 // IsOpenMarketLiquidationAllowed is a free data retrieval call binding the contract method 0xcc9de252.
 //
 // Solidity: function isOpenMarketLiquidationAllowed(address asset) view returns(bool)
@@ -325,6 +356,35 @@ func (_PhaseOracle *PhaseOracleCallerSession) RecordOf(asset common.Address) (st
 	return _PhaseOracle.Contract.RecordOf(&_PhaseOracle.CallOpts, asset)
 }
 
+// SetCoverage is a free data retrieval call binding the contract method 0x5191e5d3.
+//
+// Solidity: function setCoverage(address , uint32 , uint64 ) view returns()
+func (_PhaseOracle *PhaseOracleCaller) SetCoverage(opts *bind.CallOpts, arg0 common.Address, arg1 uint32, arg2 uint64) error {
+	var out []interface{}
+	err := _PhaseOracle.contract.Call(opts, &out, "setCoverage", arg0, arg1, arg2)
+
+	if err != nil {
+		return err
+	}
+
+	return err
+
+}
+
+// SetCoverage is a free data retrieval call binding the contract method 0x5191e5d3.
+//
+// Solidity: function setCoverage(address , uint32 , uint64 ) view returns()
+func (_PhaseOracle *PhaseOracleSession) SetCoverage(arg0 common.Address, arg1 uint32, arg2 uint64) error {
+	return _PhaseOracle.Contract.SetCoverage(&_PhaseOracle.CallOpts, arg0, arg1, arg2)
+}
+
+// SetCoverage is a free data retrieval call binding the contract method 0x5191e5d3.
+//
+// Solidity: function setCoverage(address , uint32 , uint64 ) view returns()
+func (_PhaseOracle *PhaseOracleCallerSession) SetCoverage(arg0 common.Address, arg1 uint32, arg2 uint64) error {
+	return _PhaseOracle.Contract.SetCoverage(&_PhaseOracle.CallOpts, arg0, arg1, arg2)
+}
+
 // SetOperator is a paid mutator transaction binding the contract method 0xb3ab15fb.
 //
 // Solidity: function setOperator(address newOperator) returns()
@@ -365,6 +425,153 @@ func (_PhaseOracle *PhaseOracleSession) SetPhase(asset common.Address, phase uin
 // Solidity: function setPhase(address asset, uint8 phase, uint64 validUntil) returns()
 func (_PhaseOracle *PhaseOracleTransactorSession) SetPhase(asset common.Address, phase uint8, validUntil uint64) (*types.Transaction, error) {
 	return _PhaseOracle.Contract.SetPhase(&_PhaseOracle.TransactOpts, asset, phase, validUntil)
+}
+
+// PhaseOracleCoverageSetIterator is returned from FilterCoverageSet and is used to iterate over the raw logs and unpacked data for CoverageSet events raised by the PhaseOracle contract.
+type PhaseOracleCoverageSetIterator struct {
+	Event *PhaseOracleCoverageSet // Event containing the contract specifics and raw log
+
+	contract *bind.BoundContract // Generic contract to use for unpacking event data
+	event    string              // Event name to use for unpacking event data
+
+	logs chan types.Log        // Log channel receiving the found contract events
+	sub  ethereum.Subscription // Subscription for errors, completion and termination
+	done bool                  // Whether the subscription completed delivering logs
+	fail error                 // Occurred error to stop iteration
+}
+
+// Next advances the iterator to the subsequent event, returning whether there
+// are any more events found. In case of a retrieval or parsing error, false is
+// returned and Error() can be queried for the exact failure.
+func (it *PhaseOracleCoverageSetIterator) Next() bool {
+	// If the iterator failed, stop iterating
+	if it.fail != nil {
+		return false
+	}
+	// If the iterator completed, deliver directly whatever's available
+	if it.done {
+		select {
+		case log := <-it.logs:
+			it.Event = new(PhaseOracleCoverageSet)
+			if err := it.contract.UnpackLog(it.Event, it.event, log); err != nil {
+				it.fail = err
+				return false
+			}
+			it.Event.Raw = log
+			return true
+
+		default:
+			return false
+		}
+	}
+	// Iterator still in progress, wait for either a data or an error event
+	select {
+	case log := <-it.logs:
+		it.Event = new(PhaseOracleCoverageSet)
+		if err := it.contract.UnpackLog(it.Event, it.event, log); err != nil {
+			it.fail = err
+			return false
+		}
+		it.Event.Raw = log
+		return true
+
+	case err := <-it.sub.Err():
+		it.done = true
+		it.fail = err
+		return it.Next()
+	}
+}
+
+// Error returns any retrieval or parsing error occurred during filtering.
+func (it *PhaseOracleCoverageSetIterator) Error() error {
+	return it.fail
+}
+
+// Close terminates the iteration process, releasing any pending underlying
+// resources.
+func (it *PhaseOracleCoverageSetIterator) Close() error {
+	it.sub.Unsubscribe()
+	return nil
+}
+
+// PhaseOracleCoverageSet represents a CoverageSet event raised by the PhaseOracle contract.
+type PhaseOracleCoverageSet struct {
+	Token       common.Address
+	CoverageBps uint32
+	ValidUntil  uint64
+	PublishedAt uint64
+	Raw         types.Log // Blockchain specific contextual infos
+}
+
+// FilterCoverageSet is a free log retrieval operation binding the contract event 0x702b16a6bda8d92b1aaf5d14e3d85a0db68b16efa307f001d1c66304e14472d4.
+//
+// Solidity: event CoverageSet(address indexed token, uint32 coverageBps, uint64 validUntil, uint64 publishedAt)
+func (_PhaseOracle *PhaseOracleFilterer) FilterCoverageSet(opts *bind.FilterOpts, token []common.Address) (*PhaseOracleCoverageSetIterator, error) {
+
+	var tokenRule []interface{}
+	for _, tokenItem := range token {
+		tokenRule = append(tokenRule, tokenItem)
+	}
+
+	logs, sub, err := _PhaseOracle.contract.FilterLogs(opts, "CoverageSet", tokenRule)
+	if err != nil {
+		return nil, err
+	}
+	return &PhaseOracleCoverageSetIterator{contract: _PhaseOracle.contract, event: "CoverageSet", logs: logs, sub: sub}, nil
+}
+
+// WatchCoverageSet is a free log subscription operation binding the contract event 0x702b16a6bda8d92b1aaf5d14e3d85a0db68b16efa307f001d1c66304e14472d4.
+//
+// Solidity: event CoverageSet(address indexed token, uint32 coverageBps, uint64 validUntil, uint64 publishedAt)
+func (_PhaseOracle *PhaseOracleFilterer) WatchCoverageSet(opts *bind.WatchOpts, sink chan<- *PhaseOracleCoverageSet, token []common.Address) (event.Subscription, error) {
+
+	var tokenRule []interface{}
+	for _, tokenItem := range token {
+		tokenRule = append(tokenRule, tokenItem)
+	}
+
+	logs, sub, err := _PhaseOracle.contract.WatchLogs(opts, "CoverageSet", tokenRule)
+	if err != nil {
+		return nil, err
+	}
+	return event.NewSubscription(func(quit <-chan struct{}) error {
+		defer sub.Unsubscribe()
+		for {
+			select {
+			case log := <-logs:
+				// New log arrived, parse the event and forward to the user
+				event := new(PhaseOracleCoverageSet)
+				if err := _PhaseOracle.contract.UnpackLog(event, "CoverageSet", log); err != nil {
+					return err
+				}
+				event.Raw = log
+
+				select {
+				case sink <- event:
+				case err := <-sub.Err():
+					return err
+				case <-quit:
+					return nil
+				}
+			case err := <-sub.Err():
+				return err
+			case <-quit:
+				return nil
+			}
+		}
+	}), nil
+}
+
+// ParseCoverageSet is a log parse operation binding the contract event 0x702b16a6bda8d92b1aaf5d14e3d85a0db68b16efa307f001d1c66304e14472d4.
+//
+// Solidity: event CoverageSet(address indexed token, uint32 coverageBps, uint64 validUntil, uint64 publishedAt)
+func (_PhaseOracle *PhaseOracleFilterer) ParseCoverageSet(log types.Log) (*PhaseOracleCoverageSet, error) {
+	event := new(PhaseOracleCoverageSet)
+	if err := _PhaseOracle.contract.UnpackLog(event, "CoverageSet", log); err != nil {
+		return nil, err
+	}
+	event.Raw = log
+	return event, nil
 }
 
 // PhaseOracleOperatorChangedIterator is returned from FilterOperatorChanged and is used to iterate over the raw logs and unpacked data for OperatorChanged events raised by the PhaseOracle contract.

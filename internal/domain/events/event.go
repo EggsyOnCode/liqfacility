@@ -98,6 +98,7 @@ const (
 	NameBidPlaced                  = "BidPlaced"
 	NameAuctionCleared             = "AuctionCleared"
 	NameAuctionOrderWithdrawn      = "AuctionOrderWithdrawn"
+	NameCoveragePublished          = "CoveragePublished"
 )
 
 // AllNames lists every event name once, in declaration order. It is the
@@ -113,7 +114,7 @@ func AllNames() []string {
 		NameLiquidationSettling, NameLiquidationFilled, NameLiquidationAuctioned,
 		NameLiquidationCured, NameLiquidationCancelled, NameLiquidationReturnedToVenue,
 		NameLiquidationSplit, NameSettlementFailed, NameFillRefused, NameAuctionOpened, NameBidPlaced, NameAuctionCleared,
-		NameAuctionOrderWithdrawn,
+		NameAuctionOrderWithdrawn, NameCoveragePublished,
 	}
 }
 

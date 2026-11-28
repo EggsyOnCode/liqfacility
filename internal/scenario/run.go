@@ -59,6 +59,10 @@ type queueTrack struct {
 func newDriver(sc *Scenario, opts Options) (*driver, error) {
 	cfg := config.Default()
 	cfg.Market.CalendarFile = filepath.Join(opts.Root, sc.Calendar)
+	// Recorded runs keep coverage publication off: the benchmark computes coverage itself (FR-BL-13). Each market's
+	// discount cap is set below 1 - (LLTV - buffer) so restore sizing never rejects a submission (D-106).
+	cfg.Coverage.PublishInterval = 0
+	cfg.Liquidation.DiscountCapBPByMarket = marketCaps(cfg, sc.Positions)
 	d := &driver{sc: sc, clock: fakeclock.New(sc.Start), assets: map[string]shared.AssetID{}, queue: map[string]*queueTrack{}}
 	for _, a := range sc.Assets {
 		cfg.Assets = append(cfg.Assets, config.AssetConfig{Symbol: a.Symbol, Chain: a.Chain, Address: a.Address})
@@ -200,3 +204,19 @@ func (d *driver) sample(t time.Time, first bool) error {
 }
 
 func (d *driver) appendSample(s QueueSample) { d.samples = append(d.samples, s) }
+
+// marketCaps gives every venue of the scenario's positions a discount cap that leaves room for the restore
+// target (D-106): the configured default, lowered to just below 10000 - (LLTV - buffer) where needed.
+func marketCaps(cfg config.Config, positions []Position) map[string]int {
+	caps := map[string]int{}
+	for _, p := range positions {
+		limit := cfg.Liquidation.DefaultDiscountCapBP
+		if room := 10000 - (int(p.LLTVBP) - cfg.Liquidation.TargetBufferBP) - 1; p.LLTVBP > 0 && room < limit {
+			limit = room
+		}
+		if cur, ok := caps[p.Venue]; !ok || limit < cur {
+			caps[p.Venue] = limit
+		}
+	}
+	return caps
+}

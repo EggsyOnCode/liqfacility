@@ -24,6 +24,7 @@ type Config struct {
 	Capacity      Capacity      `yaml:"capacity"`
 	Pricing       Pricing       `yaml:"pricing"`
 	Liquidation   Liquidation   `yaml:"liquidation"`
+	Coverage      Coverage      `yaml:"coverage"`
 	Auction       Auction       `yaml:"auction"`
 	Settlement    Settlement    `yaml:"settlement"`
 	PhaseOracle   PhaseOracle   `yaml:"phase_oracle"`
@@ -101,6 +102,22 @@ type Liquidation struct {
 	TargetBufferBP int `yaml:"target_buffer_bp"`
 }
 
+// Coverage configures the coverage rule and its publication (FR-COV-11, D-107).
+type Coverage struct {
+	// StressDropBP is the stress drop applied to the reference price, in [1, 9999]:
+	// default 1500 (FR-COV-02).
+	StressDropBP int `yaml:"stress_drop_bp"`
+	// MinRatioBP is the minimum coverage that unlocks a RefVenue's boost LLTV: default
+	// 10000, at most coverage.MaxBP (FR-COV-08). Deployed per market as min_coverage_bp.
+	MinRatioBP int `yaml:"min_ratio_bp"`
+	// PublishInterval is the period of interval publications, aligned to multiples
+	// since the Unix epoch: default 15m (FR-COV-05).
+	PublishInterval time.Duration `yaml:"publish_interval"`
+	// ValidUntilMargin is added to PublishInterval to form a value's validity:
+	// default 30m (FR-COV-06).
+	ValidUntilMargin time.Duration `yaml:"valid_until_margin"`
+}
+
 // Auction configures the reopening auction (FR-AUC).
 type Auction struct {
 	// Duration is the bid collection period (FR-AUC-02, D-07).
@@ -162,6 +179,16 @@ type EVMVenue struct {
 	Kind VenueKind `yaml:"kind"`
 	// Address is the venue contract: the RefVenue or the Morpho adapter.
 	Address string `yaml:"address"`
+	// LLTVBase is a ref venue's base LLTV in basis points: the LTV ceiling for new
+	// borrowing while coverage is invalid or below MinCoverageBP (FR-COV-08, D-107).
+	// Zero together with LLTVBoost and MinCoverageBP means "not configured".
+	LLTVBase int `yaml:"lltv_base"`
+	// LLTVBoost is a ref venue's boost LLTV in basis points: the liquidation
+	// threshold and the ceiling while coverage is sufficient. LLTVBase <= LLTVBoost < 10000.
+	LLTVBoost int `yaml:"lltv_boost"`
+	// MinCoverageBP is the coverage that unlocks LLTVBoost, at most 1 000 000
+	// (coverage.MaxBP).
+	MinCoverageBP int `yaml:"min_coverage_bp"`
 }
 
 // EVM configures the evm adapters and the driving watcher (D-26, D-64).
@@ -272,6 +299,28 @@ type Backtest struct {
 	// LLTVSweepSpreadBP is how far below each LLTV the position book starts:
 	// default 1000 (D-98).
 	LLTVSweepSpreadBP int `yaml:"lltv_sweep_spread_bp"`
+	// LLTVBoostSweepBP lists the lltvBoost values of the benchmark grid: default 6000,
+	// 7000, 7500, 8000, 8500 (FR-BL-14, D-108). The book of each is spread per
+	// LLTVSweepSpreadBP.
+	LLTVBoostSweepBP []int `yaml:"lltv_boost_sweep_bp"`
+	// LLTVBaseBP is lltvBase of the grid, fixed across it: default 6000 (FR-BL-13, FR-BL-14).
+	LLTVBaseBP int `yaml:"lltv_base_bp"`
+	// CapacitySweepBP lists the committed capacity levels as basis points of the
+	// asset's total collateral: default 500, 1000, 2500, 5000, 7500, 10000, 15000
+	// (FR-BL-14, D-130; levels from 7500 are labelled capital-heavy).
+	CapacitySweepBP []int `yaml:"capacity_sweep_bp"`
+	// DiscountSweepBP lists the providers' discounts of the grid: default 200, 300, 500 (FR-BL-14).
+	DiscountSweepBP []int `yaml:"discount_sweep_bp"`
+	// CalibratedStressMultiplierPermille scales the worst observed downside closure move of an asset into its
+	// calibrated stress drop: default 1500, 1.5x (D-130). Only the benchmark's D+coverage reads it; the production
+	// coverage uses the scalar coverage.stress_drop_bp (D-130 (d)).
+	CalibratedStressMultiplierPermille int `yaml:"calibrated_stress_multiplier_permille"`
+	// CalibratedStressFloorBP floors the calibrated stress drop: default 500 (D-130).
+	CalibratedStressFloorBP int `yaml:"calibrated_stress_floor_bp"`
+	// StressDiscountCapBP is the discount cap of the benchmark's markets: default 1000 (D-135), clipped per market by D-106
+	// (below 10000 - (lltvBoost - liquidation.target_buffer_bp)). It sizes D+coverage's stress sale (FR-COV-02) and the
+	// analytic required capacity. The production liquidation.default_discount_cap_bp is unchanged.
+	StressDiscountCapBP int `yaml:"stress_discount_cap_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from
@@ -295,7 +344,7 @@ func Default() Config {
 		},
 		Capacity: Capacity{
 			ReservationTTL: 15 * time.Minute,
-			MaxWindow:      72 * time.Hour,
+			MaxWindow:      120 * time.Hour,
 			LeadTime:       time.Hour,
 			MinDiscountBP:  1,
 			MaxDiscountBP:  5000,
@@ -307,6 +356,12 @@ func Default() Config {
 			DefaultDiscountCapBP: 5000,
 			UnderwaterLTVBP:      10000,
 			TargetBufferBP:       500,
+		},
+		Coverage: Coverage{
+			StressDropBP:     1500,
+			MinRatioBP:       10000,
+			PublishInterval:  15 * time.Minute,
+			ValidUntilMargin: 30 * time.Minute,
 		},
 		Auction: Auction{
 			Duration:           15 * time.Minute,
@@ -333,6 +388,14 @@ func Default() Config {
 			HedgeCostSweepBP:         []int{0, 50, 150},
 			LLTVSweepBP:              []int{6000, 7000, 7500, 8000, 8500},
 			LLTVSweepSpreadBP:        1000,
+			LLTVBoostSweepBP:         []int{6000, 7000, 7500, 8000, 8500},
+			LLTVBaseBP:               6000,
+			CapacitySweepBP:          []int{500, 1000, 2500, 5000, 7500, 10000, 15000},
+			DiscountSweepBP:          []int{200, 300, 500},
+
+			CalibratedStressMultiplierPermille: 1500,
+			CalibratedStressFloorBP:            500,
+			StressDiscountCapBP:                1000,
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

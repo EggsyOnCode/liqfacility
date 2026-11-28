@@ -36,7 +36,13 @@ contract RefVenue is IRefVenue {
 
     address public immutable loanToken;
     address public immutable collateralToken;
+    /// @inheritdoc IRefVenue
+    /// @dev The liquidation threshold: equal to {lltvBoost} (FR-COV-08).
     uint256 public immutable lltv;
+    /// @inheritdoc IRefVenue
+    uint256 public immutable lltvBase;
+    /// @inheritdoc IRefVenue
+    uint32 public immutable minCoverageBps;
     address public immutable phaseOracle;
     address public immutable operator;
     address public immutable facilityEscrow;
@@ -54,7 +60,9 @@ contract RefVenue is IRefVenue {
     constructor(
         address loanToken_,
         address collateralToken_,
-        uint256 lltv_,
+        uint256 lltvBase_,
+        uint256 lltvBoost_,
+        uint32 minCoverageBps_,
         address oracle_,
         address phaseOracle_,
         address operator_,
@@ -62,12 +70,15 @@ contract RefVenue is IRefVenue {
     ) {
         loanToken = loanToken_;
         collateralToken = collateralToken_;
-        lltv = lltv_;
+        require(lltvBase_ <= lltvBoost_ && lltvBoost_ < WAD, "lltv");
+        lltvBase = lltvBase_;
+        lltv = lltvBoost_;
+        minCoverageBps = minCoverageBps_;
         _oracle = oracle_;
         phaseOracle = phaseOracle_;
         operator = operator_;
         facilityEscrow = facilityEscrow_;
-        uint256 lif = ORACLE_SCALE / (LIF_CURSOR * lltv_ / WAD + (WAD - LIF_CURSOR));
+        uint256 lif = ORACLE_SCALE / (LIF_CURSOR * lltvBoost_ / WAD + (WAD - LIF_CURSOR));
         _lif = lif > MAX_LIF ? MAX_LIF : lif;
     }
 
@@ -77,6 +88,11 @@ contract RefVenue is IRefVenue {
     }
 
     // ------------------------------------------------------------------ views
+
+    /// @inheritdoc IRefVenue
+    function lltvBoost() external view returns (uint256) {
+        return lltv;
+    }
 
     /// @inheritdoc IFacilityVenue
     function oraclePrice() public view returns (uint256) {
@@ -151,7 +167,7 @@ contract RefVenue is IRefVenue {
         _positions[msg.sender].borrowShares += _u128(shares);
         _totalBorrowShares += shares;
         _totalBorrowAssets += assets;
-        if (!isHealthy(msg.sender)) revert HealthCheckFailed();
+        _requireGatedHealth(msg.sender);
         if (_totalBorrowAssets > _totalSupplyAssets) revert InsufficientLiquidity();
         emit Borrowed(msg.sender, receiver, assets, shares);
         loanToken.push(receiver, assets);
@@ -189,7 +205,7 @@ contract RefVenue is IRefVenue {
         bytes32 id = _id(msg.sender);
         if (isQueued(id)) revert PositionQueued(id);
         _positions[msg.sender].collateral -= _u128(assets);
-        if (!isHealthy(msg.sender)) revert HealthCheckFailed();
+        _requireGatedHealth(msg.sender);
         emit CollateralWithdrawn(msg.sender, receiver, assets);
         collateralToken.push(receiver, assets);
     }
@@ -319,6 +335,18 @@ contract RefVenue is IRefVenue {
         _totalBorrowAssets -= badDebt;
         _totalSupplyAssets = _zeroFloorSub(_totalSupplyAssets, badDebt);
         emit BadDebtRecognized(_id(borrower), badDebt);
+    }
+
+    /// @dev FR-COV-08: health is always checked against lltvBoost; unless valid coverage reaches
+    ///      the minimum, the position must also fit under lltvBase.
+    function _requireGatedHealth(address borrower) private view {
+        if (!isHealthy(borrower)) revert HealthCheckFailed();
+        if (IPhaseOracle(phaseOracle).coverageOf(collateralToken) >= minCoverageBps) return;
+        Position memory p = _positions[borrower];
+        if (p.borrowShares == 0) return;
+        uint256 borrowed = _toAssetsUp(p.borrowShares, _totalBorrowAssets, _totalBorrowShares);
+        uint256 maxBorrow = uint256(p.collateral) * oraclePrice() / ORACLE_SCALE * lltvBase / WAD;
+        if (maxBorrow < borrowed) revert BorrowAboveGatedLltv();
     }
 
     function _emitCuredIfHealthy(address borrower) private {

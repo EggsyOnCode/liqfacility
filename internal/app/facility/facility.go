@@ -61,12 +61,12 @@ func New(d Deps, c Config) (*Facility, error) {
 		return nil, err
 	}
 	cpt, esc, auc, liq := capacity.New(env), escrow.New(env), auction.New(env), liquidation.New(env)
+	sched := scheduler.New(env, scheduler.Parts{Capacity: cpt, Auctions: auc, Liquidity: liq, Settlement: liq, Escrow: esc})
 	return &Facility{
-		Capacity: cpt, Liquidation: liq, Auction: auc, Escrow: esc, Settlement: liq,
-		Scheduler: scheduler.New(env, scheduler.Parts{Capacity: cpt, Auctions: auc, Liquidity: liq, Settlement: liq, Escrow: esc}),
+		Capacity: cpt, Liquidation: liq, Auction: auc, Escrow: esc, Settlement: liq, Scheduler: sched,
 		// The order is fixed (NFR-02): Liquidation decides a cleared auction before
 		// Escrow looks at the bid locks (D-56, D-68).
-		handlers: []namedHandler{{"liquidation", liq.Handle}, {"escrow", esc.Handle}, {"auction", auc.Handle}},
+		handlers: []namedHandler{{"liquidation", liq.Handle}, {"escrow", esc.Handle}, {"auction", auc.Handle}, {"coverage", sched.Handle}},
 	}, nil
 }
 

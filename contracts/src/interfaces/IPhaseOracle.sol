@@ -43,6 +43,15 @@ interface IPhaseOracle {
     /// @param publishedAt Unix timestamp of the publication.
     event PhasePublished(address indexed asset, Phase phase, uint64 validUntil, uint64 publishedAt);
 
+    /// @notice Emitted whenever the operator publishes coverage for a token (FR-COV-07).
+    /// @param token The tokenized-stock token address.
+    /// @param coverageBps Coverage in basis points (capped at 1_000_000).
+    /// @param validUntil Unix timestamp after which coverage reads 0.
+    /// @param publishedAt Unix timestamp of the publication.
+    event CoverageSet(
+        address indexed token, uint32 coverageBps, uint64 validUntil, uint64 publishedAt
+    );
+
     /// @notice Emitted when the operator key is replaced.
     /// @param previousOperator The operator before the change.
     /// @param newOperator The operator after the change.
@@ -90,4 +99,18 @@ interface IPhaseOracle {
         external
         view
         returns (PhaseRecord memory record, bool expired);
+
+    /// @notice Publish a token's coverage together with its expiry (FR-COV-07).
+    /// @dev Only the operator. Rejects a `validUntil` not in the future. Emits {CoverageSet}.
+    /// @param token The tokenized-stock token address.
+    /// @param coverageBps Coverage in basis points.
+    /// @param validUntil Unix timestamp after which coverage reads 0.
+    function setCoverage(address token, uint32 coverageBps, uint64 validUntil) external;
+
+    /// @notice The effective coverage of a token right now (FR-COV-07).
+    /// @dev Returns the stored value while `block.timestamp <= validUntil` and 0 after expiry or when
+    ///      never published (fail safe, the opposite direction from phase expiry).
+    /// @param token The tokenized-stock token address.
+    /// @return The effective coverage in basis points.
+    function coverageOf(address token) external view returns (uint32);
 }
