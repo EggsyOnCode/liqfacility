@@ -299,6 +299,28 @@ type Backtest struct {
 	// LLTVSweepSpreadBP is how far below each LLTV the position book starts:
 	// default 1000 (D-98).
 	LLTVSweepSpreadBP int `yaml:"lltv_sweep_spread_bp"`
+	// LLTVBoostSweepBP lists the lltvBoost values of the benchmark grid: default 6000,
+	// 7000, 7500, 8000, 8500 (FR-BL-14, D-108). The book of each is spread per
+	// LLTVSweepSpreadBP.
+	LLTVBoostSweepBP []int `yaml:"lltv_boost_sweep_bp"`
+	// LLTVBaseBP is lltvBase of the grid, fixed across it: default 6000 (FR-BL-13, FR-BL-14).
+	LLTVBaseBP int `yaml:"lltv_base_bp"`
+	// CapacitySweepBP lists the committed capacity levels as basis points of the
+	// asset's total collateral: default 500, 1000, 2500, 5000, 7500, 10000, 15000
+	// (FR-BL-14, D-130; levels from 7500 are labelled capital-heavy).
+	CapacitySweepBP []int `yaml:"capacity_sweep_bp"`
+	// DiscountSweepBP lists the providers' discounts of the grid: default 200, 300, 500 (FR-BL-14).
+	DiscountSweepBP []int `yaml:"discount_sweep_bp"`
+	// CalibratedStressMultiplierPermille scales the worst observed downside closure move of an asset into its
+	// calibrated stress drop: default 1500, 1.5x (D-130). Only the benchmark's D+coverage reads it; the production
+	// coverage uses the scalar coverage.stress_drop_bp (D-130 (d)).
+	CalibratedStressMultiplierPermille int `yaml:"calibrated_stress_multiplier_permille"`
+	// CalibratedStressFloorBP floors the calibrated stress drop: default 500 (D-130).
+	CalibratedStressFloorBP int `yaml:"calibrated_stress_floor_bp"`
+	// StressDiscountCapBP is the discount cap of the benchmark's markets: default 1000 (D-135), clipped per market by D-106
+	// (below 10000 - (lltvBoost - liquidation.target_buffer_bp)). It sizes D+coverage's stress sale (FR-COV-02) and the
+	// analytic required capacity. The production liquidation.default_discount_cap_bp is unchanged.
+	StressDiscountCapBP int `yaml:"stress_discount_cap_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from
@@ -366,6 +388,14 @@ func Default() Config {
 			HedgeCostSweepBP:         []int{0, 50, 150},
 			LLTVSweepBP:              []int{6000, 7000, 7500, 8000, 8500},
 			LLTVSweepSpreadBP:        1000,
+			LLTVBoostSweepBP:         []int{6000, 7000, 7500, 8000, 8500},
+			LLTVBaseBP:               6000,
+			CapacitySweepBP:          []int{500, 1000, 2500, 5000, 7500, 10000, 15000},
+			DiscountSweepBP:          []int{200, 300, 500},
+
+			CalibratedStressMultiplierPermille: 1500,
+			CalibratedStressFloorBP:            500,
+			StressDiscountCapBP:                1000,
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

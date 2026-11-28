@@ -21,10 +21,13 @@ var (
 	genErr  error
 )
 
-// generated runs the whole benchmark once per test binary.
+// generated runs the whole benchmark once per test binary on the reduced fixture grid (FR-BL-14: make bench runs the
+// full grid; the tests keep make ci fast with report.GridReduced, which differs only in the swept values and scenarios of the grid).
 func generated(t *testing.T) *report.Output {
 	t.Helper()
-	genOnce.Do(func() { genOut, genErr = report.Generate(context.Background(), root) })
+	genOnce.Do(func() {
+		genOut, genErr = report.GenerateWith(context.Background(), root, report.Options{Grid: report.GridReduced})
+	})
 	if genErr != nil {
 		t.Fatalf("Generate: %v", genErr)
 	}
@@ -243,14 +246,16 @@ func TestFR_BL_06_ReportHasASparklinePerRealWeekend(t *testing.T) {
 	if strings.Contains(doc, "<svg") {
 		t.Error("PROVISIONAL choice: charts are Markdown tables and ASCII sparklines, no SVG")
 	}
-	if len(generated(t).Files) != 0 {
-		t.Errorf("no chart files expected with inline sparklines, got %d", len(generated(t).Files))
+	// The only extra file is the chart-ready series of D-130 (3).
+	files := generated(t).Files
+	if _, ok := files["required_capacity.csv"]; !ok || len(files) != 1 {
+		t.Errorf("want exactly required_capacity.csv as an extra file, got %d files", len(files))
 	}
 }
 
 func TestFR_BT_04_GenerateIsByteIdentical(t *testing.T) {
 	a := generated(t)
-	b, err := report.Generate(context.Background(), root)
+	b, err := report.GenerateWith(context.Background(), root, report.Options{Grid: report.GridReduced})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,14 +282,26 @@ func TestFR_BT_04_ReportHasNoWallClockOrAbsolutePaths(t *testing.T) {
 	}
 }
 
-func TestFR_BL_06_CommittedReportEqualsGeneratedReport(t *testing.T) {
+// FR-BL-14: the reduced fixture grid is committed as testdata/benchmark/report_reduced.md and compared byte for byte
+// (LIQ_UPDATE_GOLDEN=1 regenerates it); docs/benchmark/report.md is the full-grid report, checked by
+// TestFR_BL_15_CommittedFullReportHasTheSixSectionsInOrder.
+func TestFR_BL_06_CommittedReducedReportEqualsGeneratedReport(t *testing.T) {
 	want := generated(t).Markdown
-	got, err := os.ReadFile(filepath.Join(root, "docs", "benchmark", "report.md"))
+	path := filepath.Join(root, "testdata", "benchmark", "report_reduced.md")
+	if os.Getenv("LIQ_UPDATE_GOLDEN") == "1" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("docs/benchmark/report.md is not committed: %v", err)
+		t.Fatalf("testdata/benchmark/report_reduced.md is not committed: %v", err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Error("docs/benchmark/report.md differs from the freshly generated report; run `make bench`")
+		t.Error("testdata/benchmark/report_reduced.md differs from the freshly generated reduced report; run with LIQ_UPDATE_GOLDEN=1")
 	}
 }
 

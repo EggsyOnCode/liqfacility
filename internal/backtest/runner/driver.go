@@ -298,10 +298,7 @@ func startLTV(p scenario.Position, price shared.Price) (int64, bool, error) {
 func marketCaps(cfg config.Config, positions []scenario.Position) map[string]int {
 	caps := map[string]int{}
 	for _, p := range positions {
-		limit := cfg.Liquidation.DefaultDiscountCapBP
-		if room := 10000 - (int(p.LLTVBP) - cfg.Liquidation.TargetBufferBP) - 1; p.LLTVBP > 0 && room < limit {
-			limit = room
-		}
+		limit := int(MarketDiscountCapBP(int64(cfg.Liquidation.DefaultDiscountCapBP), int64(cfg.Liquidation.TargetBufferBP), p.LLTVBP))
 		if cur, ok := caps[p.Venue]; !ok || limit < cur {
 			caps[p.Venue] = limit
 		}
