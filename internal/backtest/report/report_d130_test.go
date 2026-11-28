@@ -160,7 +160,6 @@ func TestFR_BL_14_CapacityLevelsFrom75PercentAreLabelledCapitalHeavy(t *testing.
 			t.Errorf("a level below 75%% is labelled capital-heavy: %q", bad)
 		}
 	}
-	mustContain(t, section(t, doc, h3), "Capacity 75% (capital-heavy)", "Capacity 150% (capital-heavy)", "Capacity 25% ")
 	mustContain(t, section(t, doc, h4), "75% (capital-heavy)")
 	mustContain(t, section(t, doc, h5), "75% (capital-heavy)")
 	// Coverage reaches the minimum at 100% and 150%: those rows are not "gate never opened".

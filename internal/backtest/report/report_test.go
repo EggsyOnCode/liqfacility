@@ -85,8 +85,11 @@ func TestFR_BL_06_ReportHasTheComparisonTableWithEveryMetric(t *testing.T) {
 	for _, label := range []string{"A frozen feed", "A-partial restore-to-target", "B blocked until open", "C static LTV cap", "D facility", "E 24/7 continuous"} {
 		mustContain(t, doc, label)
 	}
+	if strings.Contains(section(t, doc, "## Comparison"), "Highest LTV with zero bad debt") {
+		t.Error("D-140: the comparison table must not have the highest-LTV-with-zero-bad-debt column")
+	}
 	for _, col := range []string{
-		"Bad debt", "Fill count", "Fill volume (USD)", "Average discount (bp)", "Peak queue", "Highest LTV with zero bad debt (bp)",
+		"Bad debt", "Fill count", "Fill volume (USD)", "Average discount (bp)", "Peak queue",
 		"Borrower loss", "Provider P&L", "Time to resolution",
 		// D-94, D-97
 		"Unresolved", "Borrower loss per $ repaid (bp)", "Unresolved exposure (USD-h)",
@@ -178,9 +181,9 @@ func TestFR_BL_09_HonestFramingCaveats(t *testing.T) {
 		"UNVERIFIED",
 		"positions.yaml",
 		"NVDA 2026-11-20",
-		"unverified",
-		"stylized (not measured)", // D-99
-		"downside-only",           // D-99
+		"verified (CEO reinstatement", // D-140
+		"stylized (not measured)",     // D-99
+		"downside-only",               // D-99
 	} {
 		if !strings.Contains(sec, s) {
 			t.Errorf("caveats do not contain %q", s)

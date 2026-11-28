@@ -14,7 +14,7 @@ import (
 const (
 	headBorrowerCost = "## 1. Borrower cost per dollar repaid"
 	headExposure     = "## 2. Unresolved exposure and worst LTV at the open"
-	headZeroBadDebt  = "## 3. Highest LLTV with zero bad debt"
+	headBadDebt      = "## 3. Bad debt"
 	headProviderPnL  = "## 4. Provider P&L after hedging"
 	headCoverage     = "## 5. Coverage and residual risk"
 	headSummary      = "## 6. Summary: headline result"
@@ -154,6 +154,7 @@ func (b *bench) gridSections(d *doc) {
 	b.section2(d, runs)
 	b.section3(d, runs)
 	b.section4(d, runs)
+	b.discountSweep(d, runs)
 	b.section5(d, runs)
 	b.section6(d, runs)
 }
@@ -317,71 +318,6 @@ func (b *bench) section2(d *doc, runs []*gridRes) {
 		d.row(row...)
 	}
 	d.blank()
-}
-
-// ---- 3 ----
-
-func (b *bench) section3(d *doc, runs []*gridRes) {
-	bt := b.cfg.Backtest
-	_, di := b.refCell()
-	d.line(headZeroBadDebt)
-	d.blank()
-	d.line("The highest swept lltvBoost such that it and every lower swept lltvBoost have zero bad debt (zero over every scenario of the run), per strategy and capacity level. The baselines do not depend on the capacity, so their cells repeat; D and D+coverage are read at the %d bp reference discount. \"none\" means bad debt already at the lowest lltvBoost.", bt.DiscountSweepBP[di])
-	d.blank()
-	head := []string{"Strategy", "Impact"}
-	for _, cp := range bt.CapacitySweepBP {
-		head = append(head, "Capacity "+capLabel(cp))
-	}
-	d.header(head...)
-	for _, r := range b.strategyRowsByCapacity(runs, di) {
-		row := []string{r.label, r.impact}
-		for ci := range bt.CapacitySweepBP {
-			row = append(row, b.highestZero(r.cells(ci), bt.LLTVBoostSweepBP))
-		}
-		d.row(row...)
-	}
-	d.blank()
-}
-
-// capRow is one row of the per-capacity table: cells(ci) gives, per lltvBoost index, the scenario cells at capacity ci.
-type capRow struct {
-	label, impact string
-	cells         func(ci int) func(bi int) []baselines.ScenarioCell
-}
-
-func (b *bench) strategyRowsByCapacity(runs []*gridRes, di int) []capRow {
-	var rows []capRow
-	for s, strat := range baselineStrategies {
-		for m, mult := range b.sweep {
-			s, m := s, m
-			rows = append(rows, capRow{strat.Label(), mult.String(), func(int) func(int) []baselines.ScenarioCell {
-				return func(bi int) []baselines.ScenarioCell { return baseCells(runs, s, m, bi) }
-			}})
-		}
-	}
-	for _, k := range b.facKinds() {
-		k := k
-		rows = append(rows, capRow{k.label, "n/a", func(ci int) func(int) []baselines.ScenarioCell {
-			return func(bi int) []baselines.ScenarioCell { return facCells(runs, k, bi, ci, di) }
-		}})
-	}
-	return rows
-}
-
-// highestZero renders the highest zero-bad-debt lltvBoost of a strategy at one capacity level.
-func (b *bench) highestZero(cells func(bi int) []baselines.ScenarioCell, boosts []int) string {
-	rows := make([]baselines.LLTVBadDebt, 0, len(boosts))
-	for bi, v := range boosts {
-		t := b.agg(cells(bi), 0)
-		if t.Scenarios == 0 {
-			return "n/a"
-		}
-		rows = append(rows, baselines.LLTVBadDebt{LLTVBP: int64(v), BadDebt: t.BadDebt})
-	}
-	if best, ok := baselines.HighestZeroBadDebt(rows); ok {
-		return pct(int(best))
-	}
-	return "none"
 }
 
 // ---- 4 ----

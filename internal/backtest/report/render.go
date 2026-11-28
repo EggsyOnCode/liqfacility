@@ -17,7 +17,7 @@ const maxSpark = 96
 
 var columns = []string{
 	"Strategy", "Bad debt", "Fill count", "Fill volume (USD)", "Average discount (bp)", "Peak queue",
-	"Highest LTV with zero bad debt (bp)", "Borrower loss", "Borrower loss per $ repaid (bp)", "Provider P&L", "Time to resolution",
+	"Borrower loss", "Borrower loss per $ repaid (bp)", "Provider P&L", "Time to resolution",
 	"Unresolved", "Unresolved exposure (USD-h)",
 }
 
@@ -74,6 +74,9 @@ func (b *bench) render() []byte {
 func (b *bench) intro(d *doc) {
 	cfg := b.bcfg
 	d.line("# Benchmark report")
+	d.blank()
+	b.execSummary(d)
+	d.line("## Scope and configuration")
 	d.blank()
 	d.line("Six strategies read identical scenario inputs and are deterministic: A frozen feed (then continuous from the feed resumption at Morpho's liquidation incentive, D-94), A-partial restore-to-target (A's mechanics, each liquidation repaying only what restores the position to LLTV minus %d bp, D-96), B blocked until open, C static LTV cap, D facility (the production application services driven through the backtest runner; a fill sells only what restores the position to LLTV minus the same buffer, D-95) and E 24/7 continuous. One rule triggers every strategy: a position is liquidatable iff its LTV is strictly above its LLTV (Morpho convention). Every 24/7 price is the perp-reconstructed reference. All arithmetic is fixed point.", cfg.TargetBufferBP.Value())
 	d.blank()
@@ -133,7 +136,7 @@ func (b *bench) comparison(d *doc) {
 	runs := b.comparable()
 	d.line("## Comparison")
 	d.blank()
-	d.line("Positions are stylized (not measured): the totals below replay a stylized book (positions.yaml placeholders spread over LTV buckets), so they compare mechanisms, not markets. Totals over the %d weekends and shocks on which all six strategies run (real weekends with a perp-reconstructed reference, and both synthetic shocks), at multiplier 1x. Bad debt, fill count, fill volume (USD: seized value at the reference price for the baselines, quantity times fill price for D), borrower loss, provider P&L, unresolved and unresolved exposure are sums; borrower loss per $ repaid is the total loss over the total debt repaid; average discount is the mean over the runs; peak queue and time to resolution are the maximum; highest LTV with zero bad debt is the minimum, the level safe on every run.", len(runs))
+	d.line("Positions are stylized (not measured): the totals below replay a stylized book (positions.yaml placeholders spread over LTV buckets), so they compare mechanisms, not markets. Totals over the %d weekends and shocks on which all six strategies run (real weekends with a perp-reconstructed reference, and both synthetic shocks), at multiplier 1x. Bad debt, fill count, fill volume (USD: seized value at the reference price for the baselines, quantity times fill price for D), borrower loss, provider P&L, unresolved and unresolved exposure are sums; borrower loss per $ repaid is the total loss over the total debt repaid; average discount is the mean over the runs; peak queue and time to resolution are the maximum.", len(runs))
 	d.blank()
 	d.line("Borrower loss is the liquidation penalty (seized value minus debt repaid) for A, A-partial, C, E and D (D: the discount paid to the provider). Impact slippage is the liquidator's cost there and decides only whether the liquidator acts. Baseline B sells into the market on the borrower's behalf, so B's borrower loss also carries its slippage (D-94). Unresolved exposure is the debt of every position still above its LLTV at the Monday open, times the hours from when it first became liquidatable to the open (D-97).")
 	d.blank()
@@ -260,10 +263,6 @@ func (b *bench) realSection(d *doc, r *scenarioRun) {
 	d.blank()
 	d.line("Gap %s; perp drawdown %s.", percent(w.GapPPM), drawdown(w))
 	d.blank()
-	if isUnverified(w) {
-		d.line("The Monday gap of this weekend is unverified: the perp-reconstructed reference and the official open agree, but a corporate action or a bad print cannot be ruled out offline (PROVISIONAL D-L7-04a).")
-		d.blank()
-	}
 	if w.HasPerp {
 		dev := deviationBP(r.input)
 		step := (len(dev) + maxSpark - 1) / maxSpark
@@ -329,7 +328,7 @@ func naRow(label, reason string) []string {
 func outcomeCells(label string, o baselines.Outcome) []string {
 	return []string{
 		label, usd(o.BadDebt), strconv.Itoa(o.FillCount), usd(o.FillVolumeUSD), strconv.FormatInt(o.AvgDiscountBP, 10),
-		strconv.Itoa(o.PeakQueue), strconv.FormatInt(o.HighestLTVZeroBadDebtBP, 10), usd(o.BorrowerLoss), strconv.FormatInt(o.LossPerRepaidBP, 10),
+		strconv.Itoa(o.PeakQueue), usd(o.BorrowerLoss), strconv.FormatInt(o.LossPerRepaidBP, 10),
 		usd(o.ProviderPnL), o.TimeToResolution.String(), strconv.Itoa(o.Unresolved), usd(o.UnresolvedExposure),
 	}
 }
@@ -340,7 +339,6 @@ type agg struct {
 	bad, volume, loss, repaid, pnl, exposure shared.Money
 	fills, peak, unresolved                  int
 	discount                                 int64
-	lowestLTV                                int64
 	longest                                  time.Duration
 }
 
@@ -352,9 +350,6 @@ func newAgg() *agg {
 func (a *agg) add(o baselines.Outcome) {
 	if o.Unavailable != "" {
 		return
-	}
-	if a.n == 0 || o.HighestLTVZeroBadDebtBP < a.lowestLTV {
-		a.lowestLTV = o.HighestLTVZeroBadDebtBP
 	}
 	a.n++
 	a.bad, a.loss, a.pnl = addMoney(a.bad, o.BadDebt), addMoney(a.loss, o.BorrowerLoss), addMoney(a.pnl, o.ProviderPnL)
@@ -381,7 +376,7 @@ func (a *agg) cells(label string) []string {
 	}
 	return []string{
 		label, usd(a.bad), strconv.Itoa(a.fills), usd(a.volume), strconv.FormatInt(a.discount/int64(a.n), 10), strconv.Itoa(a.peak),
-		strconv.FormatInt(a.lowestLTV, 10), usd(a.loss), strconv.FormatInt(a.lossPerRepaid(), 10), usd(a.pnl), a.longest.String(),
+		usd(a.loss), strconv.FormatInt(a.lossPerRepaid(), 10), usd(a.pnl), a.longest.String(),
 		strconv.Itoa(a.unresolved), usd(a.exposure),
 	}
 }
@@ -403,7 +398,7 @@ func (b *bench) caveats(d *doc) {
 	d.blank()
 	d.line("- Honest framing: today's position book is replayed on historical weekends. It is not what was borrowed on those dates, and some of the weekends predate the markets (before the perp listings and before the tokenized-equity lending markets existed).")
 	d.line("- The position book is stylized (not measured): %d of %d positions.yaml entries are UNVERIFIED placeholders (market totals and maximum LTVs written without network access; PROVISIONAL D-L7-04). The COIN and MSTR totals are stylized too, of the same order of magnitude as the others (PROVISIONAL D-100). Replace them with measured totals in positions.yaml before any number here is quoted.", len(ph), entries(b.positions))
-	d.line("- Stress selection is downside-only (D-99): a closure is stressed when the gap or the perp drawdown is at or below the threshold. The upside moves that the first capture counted (for example TSLA +6.87%% on 2025-09-12 and NVDA +33%% on 2026-11-20) no longer qualify. The Monday gap of %s is flagged unverified: it cannot be confirmed as a real market move offline (possible corporate action or bad print; PROVISIONAL D-L7-04a).", strings.Join(unverifiedGaps, ", "))
+	d.line("- Stress selection is downside-only (D-99): a closure is stressed when the gap or the perp drawdown is at or below the threshold. The upside moves that the first capture counted (for example TSLA +6.87%% on 2025-09-12 and NVDA +33%% on 2026-11-20) no longer qualify. The NVDA 2026-11-20 gap (+33%%) was verified (CEO reinstatement, an upside move; D-140): it is excluded from the downside stress, and it supersedes PROVISIONAL D-L7-04a for that weekend.")
 	d.line("- One impact snapshot (the Kraken order-book walk captured when the data was collected) is applied to every closure; the interpolation understates impact, so baselines are favoured (D-33). Depth beyond the largest measured sale is held flat, never extrapolated upward. The cliff in that book is real data (see Liquidity cliff).")
 	d.line("- Baseline C treats every borrower of a market whose cap is below the liquidation LTV as sitting at the cap; a cap at or above the liquidation LTV leaves the book unchanged (PROVISIONAL D-L15-03).")
 	d.line("- Strategies E and D need a perp-reconstructed reference; closures without one show n/a and are left out of the totals. Weekends before 2026-05-02 use 4h candles that leave the first hours after the Friday close and the last hours before the open uncovered.")
@@ -414,7 +409,7 @@ func (b *bench) caveats(d *doc) {
 	d.line("- The COIN and MSTR books were captured on 2026-11-27 at about 17:56 UTC, a different moment from the TSLA, NVDA and META snapshots (2026-11-26 evening UTC): that Friday is the half-day session after Thanksgiving, so its depth is not that of a normal session, and one snapshot per symbol stands for every closure of the run.")
 	d.line("- Weeknight perp paths use 4h candles for the older closures and 1h or 15m candles for recent ones; a 4h path leaves intra-night extremes uncovered, so the weeknight drawdowns, triggers and unresolved exposure are understated for those closures.")
 	d.line("- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15%% sensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the benchmark's discount cap, backtest.stress_discount_cap_bp = %d bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - buffer); the same coverage at the cap's D-106 maximum, the old assumption, is kept as the sensitivity \"worst case (cap at its D-106 maximum)\" (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).", b.cfg.Backtest.StressDiscountCapBP)
-	d.line("- Highest LTV with zero bad debt is read at the closing price with the LTV rounded down; a bucket built at exactly its LLTV reads one basis point below it (5999 for a 6000 bp market) because the debt is rounded down and the token quantity is rounded up.")
+	d.line("- The \"highest LTV with zero bad debt\" column and the grid's \"highest LLTV with zero bad debt\" table (FR-BT-03, FR-BL-15 (3)) were removed from the report per D-140 because they saturate: wherever a run has no bad debt the metric reads the top of the swept range, so it discriminates nothing between strategies. The runner still computes the per-run metric (FR-BT-03); the report shows the bad debt itself (section 3 and the summary at the top).")
 	d.line("- The book holds long collateral, so a Monday gap up is not adverse to it. USD amounts are shown truncated to cents and token amounts to four decimals.")
 	d.blank()
 }
@@ -426,16 +421,6 @@ func entries(p runner.PositionsFile) int {
 		n += 1 + len(m.Assets)
 	}
 	return n
-}
-
-func isUnverified(w *runner.Weekend) bool {
-	id := w.Symbol + " " + w.FriDate.Format("2006-01-02")
-	for _, u := range unverifiedGaps {
-		if u == id {
-			return true
-		}
-	}
-	return false
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }

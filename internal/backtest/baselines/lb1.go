@@ -146,6 +146,8 @@ type ScenarioCell struct {
 	Exposure   shared.Money
 	// WorstLTVOpenBP is the highest LTV at the Monday open among the unresolved positions (0 when none).
 	WorstLTVOpenBP int64
+	// FillCount is the number of settled legs of the scenario (D-140: the discount sweep table shows D's fills).
+	FillCount int
 }
 
 // CellOf maps an Outcome and the facts of its book to a ScenarioCell. The worst LTV at the open is read from the
@@ -162,7 +164,7 @@ func CellOf(name string, o Outcome, fees, bookDebt shared.Money) (ScenarioCell, 
 	}
 	return ScenarioCell{
 		Scenario: name, BadDebt: o.BadDebt, DebtRepaid: o.DebtRepaid, DiscountCost: o.BorrowerLoss, FillNotional: o.FillNotional,
-		Fees: fees, BookDebt: bookDebt, Unresolved: o.Unresolved, Exposure: o.UnresolvedExposure, WorstLTVOpenBP: worst,
+		Fees: fees, BookDebt: bookDebt, Unresolved: o.Unresolved, Exposure: o.UnresolvedExposure, WorstLTVOpenBP: worst, FillCount: o.FillCount,
 	}, nil
 }
 
@@ -173,7 +175,9 @@ type Totals struct {
 	// DebtRepaid, DiscountCost, FillNotional, Fees, BookDebt and Exposure are sums over the scenarios.
 	DebtRepaid, DiscountCost, FillNotional, Fees, BookDebt, Exposure shared.Money
 	Unresolved                                                       int
-	WorstLTVOpenBP                                                   int64
+	// FillCount is the sum of the cells' settled legs (D-140).
+	FillCount      int
+	WorstLTVOpenBP int64
 	// CostPerRepaidBP is floor(DiscountCost x 10000 / DebtRepaid) and FeesPerDebtBP is floor(Fees x 10000 / BookDebt),
 	// each a sum over the run divided by a sum over the run (D-109); 0 when the denominator is 0.
 	CostPerRepaidBP, FeesPerDebtBP int64
@@ -228,6 +232,7 @@ func Aggregate(cells []ScenarioCell, hedge shared.BasisPoints) (Totals, error) {
 			}
 		}
 		t.Unresolved += c.Unresolved
+		t.FillCount += c.FillCount
 		t.WorstLTVOpenBP = max(t.WorstLTVOpenBP, c.WorstLTVOpenBP)
 		if i == 0 || withFees.Cmp(t.WorstScenarioPnL) < 0 {
 			t.WorstScenarioPnL, t.WorstScenario = withFees, c.Scenario

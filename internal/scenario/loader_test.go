@@ -125,6 +125,9 @@ func TestFR_BT_02_RealCalendarDates(t *testing.T) {
 		if f == "06_trading_halt" {
 			wantStart, wantEnd = "2026-02-10T13:00:00Z", "2026-02-10T22:00:00Z"
 		}
+		if f == "08_holiday_weekend" { // D-140: MLK weekend, Friday 2026-01-16 to Tuesday 2026-01-20
+			wantStart, wantEnd = "2026-01-16T15:00:00Z", "2026-01-20T15:00:00Z"
+		}
 		expectTime(t, f+" start", sc.Start, wantStart)
 		expectTime(t, f+" end", sc.End, wantEnd)
 		if sc.Calendar != "testdata/calendars/nyse.yaml" {

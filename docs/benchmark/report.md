@@ -1,5 +1,33 @@
 # Benchmark report
 
+## Executive summary
+
+Real closures (31 weekends and 52 weeknights) did NOT produce zero bad debt for all strategies at all swept LLTVs: 3 of 390 strategy cells checked (over every impact multiplier, capacity and discount) have bad debt, namely B blocked until open (lltvBoost 85%; at most 51750.26 USD, at impact 0.5x, lltvBoost 85%); every other cell is zero. The required-capacity table below is a stress result (a hypothetical drop applied to the book at each window start), not an observation of what the real closures did.
+
+Borrower cost and unresolved exposure at lltvBoost 60% (D at capacity 25%, discount 500 bp; impact 1x; stylized book; sections 1 and 2 give every LLTV):
+
+| Strategy | Borrower cost per $ repaid (bp) | Unresolved exposure, weekends (USD-h) | Unresolved exposure, weeknights (USD-h) |
+| --- | --- | --- | --- |
+| A frozen feed | 1363 | 340300000.00 | 534498125.00 |
+| A-partial restore-to-target | 1362 | 36720000.00 | 29160000.00 |
+| B blocked until open | 1382 | 0.00 | 0.00 |
+| C static LTV cap | 1363 | 280136250.00 | 464332500.00 |
+| E 24/7 continuous | 1363 | 1091793125.00 | 637575000.00 |
+| D facility | 526 | 0.00 | 18968319.69 |
+
+Required capacity (share of the asset's collateral) for the coverage gate to open and the three headline conditions to hold, and the analytic formula behind it:
+
+| lltvBoost | Calibrated stress | 15% stress |
+| --- | --- | --- |
+| 70% | 75% (capital-heavy) | 50% |
+| 75% | 100% (capital-heavy) | 75% (capital-heavy) |
+| 80% | not achievable | not achievable |
+| 85% | not achievable | not achievable |
+
+Analytic stress sale, as a share of the position's pre-drop collateral value: `(L - T(1-x)) / (1 - T/(1-d))`, with L the position's LTV, x the drop, T = L - 5% the restore target and d the discount. Read it as the debt still above target after the drop (numerator) over how much each dollar of proceeds improves it (denominator); at or above 100% the whole collateral is sold (method section).
+
+## Scope and configuration
+
 Six strategies read identical scenario inputs and are deterministic: A frozen feed (then continuous from the feed resumption at Morpho's liquidation incentive, D-94), A-partial restore-to-target (A's mechanics, each liquidation repaying only what restores the position to LLTV minus 500 bp, D-96), B blocked until open, C static LTV cap, D facility (the production application services driven through the backtest runner; a fill sells only what restores the position to LLTV minus the same buffer, D-95) and E 24/7 continuous. One rule triggers every strategy: a position is liquidatable iff its LTV is strictly above its LLTV (Morpho convention). Every 24/7 price is the perp-reconstructed reference. All arithmetic is fixed point.
 
 Position book: stylized (not measured). The market totals in positions.yaml are placeholders of the right order of magnitude, spread over LTV buckets by rule; they are not what was borrowed on any date. Read every figure as a comparison of mechanisms on a stylized book, not as a measurement of a market.
@@ -115,9 +143,9 @@ Unresolved exposure (USD-h):
 | E 24/7 continuous | 0.5x | 1386168125.00 | 1681777500.00 | 1829494375.00 | 2534324375.00 | 2795708750.00 |
 | E 24/7 continuous | 1x | 1729368125.00 | 2106327500.00 | 2284854375.00 | 2534324375.00 | 4226893750.00 |
 | E 24/7 continuous | 2x | 1729368125.00 | 3078085000.00 | 3413534375.00 | 3851881875.00 | 4226893750.00 |
-| D facility | n/a | 457550819.69 | 562329366.03 | 625418747.20 | 918213066.97 | 1074197579.42 |
-| D+coverage gated facility (calibrated stress) | n/a | 457550819.69 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (15% stress) | n/a | 457550819.69 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D facility | n/a | 18968319.69 | 50139366.03 | 64554997.20 | 319914316.97 | 438463829.42 |
+| D+coverage gated facility (calibrated stress) | n/a | 18968319.69 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | n/a | 18968319.69 | 0.00 | 0.00 | 0.00 | 0.00 |
 
 Worst LTV at the open (bp):
 
@@ -138,34 +166,59 @@ Worst LTV at the open (bp):
 | E 24/7 continuous | 0.5x | 6679 | 7793 | 8349 | 9203 | 9779 |
 | E 24/7 continuous | 1x | 6902 | 8053 | 8628 | 9203 | 9779 |
 | E 24/7 continuous | 2x | 6902 | 8053 | 8628 | 9203 | 9779 |
-| D facility | n/a | 6355 | 7414 | 9375 | 10427 | 15000 |
-| D+coverage gated facility (calibrated stress) | n/a | 6355 | 0 | 0 | 0 | 0 |
-| D+coverage gated facility (15% stress) | n/a | 6355 | 0 | 0 | 0 | 0 |
+| D facility | n/a | 6138 | 7254 | 9375 | 10427 | 15000 |
+| D+coverage gated facility (calibrated stress) | n/a | 6138 | 0 | 0 | 0 | 0 |
+| D+coverage gated facility (15% stress) | n/a | 6138 | 0 | 0 | 0 | 0 |
 
-## 3. Highest LLTV with zero bad debt
+## 3. Bad debt
 
-The highest swept lltvBoost such that it and every lower swept lltvBoost have zero bad debt (zero over every scenario of the run), per strategy and capacity level. The baselines do not depend on the capacity, so their cells repeat; D and D+coverage are read at the 500 bp reference discount. "none" means bad debt already at the lowest lltvBoost.
+Bad debt in USD, summed over every scenario of the run, per strategy and lltvBoost (D and D+coverage at the reference capacity 25% and discount 500 bp; the baselines do not depend on them). The real closures (weekends and weeknights) are the measurement; the synthetic shocks are stress. The table of the highest LLTV with zero bad debt was removed per D-140: it saturates, because wherever a run has no bad debt it reads the top of the swept range. Real closures (31 weekends and 52 weeknights) did NOT produce zero bad debt for all strategies at all swept LLTVs: 3 of 390 strategy cells checked (over every impact multiplier, capacity and discount) have bad debt, namely B blocked until open (lltvBoost 85%; at most 51750.26 USD, at impact 0.5x, lltvBoost 85%); every other cell is zero.
 
-| Strategy | Impact | Capacity 5% | Capacity 10% | Capacity 25% | Capacity 50% | Capacity 75% (capital-heavy) | Capacity 100% (capital-heavy) | Capacity 150% (capital-heavy) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| A frozen feed | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| A frozen feed | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| A-partial restore-to-target | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| B blocked until open | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| B blocked until open | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| B blocked until open | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| C static LTV cap | 0.5x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
-| C static LTV cap | 1x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
-| C static LTV cap | 2x | 85% | 85% | 85% | 85% | 85% | 85% | 85% |
-| E 24/7 continuous | 0.5x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| E 24/7 continuous | 1x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| E 24/7 continuous | 2x | 70% | 70% | 70% | 70% | 70% | 70% | 70% |
-| D facility | n/a | 85% | 80% | 80% | 75% | 75% | 75% | 75% |
-| D+coverage gated facility (calibrated stress) | n/a | 85% | 85% | 85% | 85% | 75% | 75% | 75% |
-| D+coverage gated facility (15% stress) | n/a | 85% | 85% | 85% | 85% | 85% | 75% | 75% |
+Real closures (weekends and weeknights):
+
+| Strategy | Impact | lltvBoost 60% | lltvBoost 70% | lltvBoost 75% | lltvBoost 80% | lltvBoost 85% |
+| --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| A frozen feed | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| A frozen feed | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| A-partial restore-to-target | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| A-partial restore-to-target | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| A-partial restore-to-target | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| B blocked until open | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 51750.26 |
+| B blocked until open | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 51750.26 |
+| B blocked until open | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 51750.26 |
+| C static LTV cap | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| C static LTV cap | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| C static LTV cap | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| E 24/7 continuous | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| E 24/7 continuous | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| E 24/7 continuous | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D facility | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (calibrated stress) | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+Synthetic shocks:
+
+| Strategy | Impact | lltvBoost 60% | lltvBoost 70% | lltvBoost 75% | lltvBoost 80% | lltvBoost 85% |
+| --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.5x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| A frozen feed | 1x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| A frozen feed | 2x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| A-partial restore-to-target | 0.5x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| A-partial restore-to-target | 1x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| A-partial restore-to-target | 2x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| B blocked until open | 0.5x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| B blocked until open | 1x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| B blocked until open | 2x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| C static LTV cap | 0.5x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| C static LTV cap | 1x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| C static LTV cap | 2x | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| E 24/7 continuous | 0.5x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| E 24/7 continuous | 1x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| E 24/7 continuous | 2x | 0.00 | 0.00 | 79.55 | 567.66 | 1551.52 |
+| D facility | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 353.33 |
+| D+coverage gated facility (calibrated stress) | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| D+coverage gated facility (15% stress) | n/a | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 
 ## 4. Provider P&L after hedging
 
@@ -175,221 +228,221 @@ Facility providers, including fees:
 
 | Strategy | lltvBoost | Capacity | 200 bp discount, 0 bp hedging | 200 bp discount, 50 bp hedging | 200 bp discount, 150 bp hedging | 300 bp discount, 0 bp hedging | 300 bp discount, 50 bp hedging | 300 bp discount, 150 bp hedging | 500 bp discount, 0 bp hedging | 500 bp discount, 50 bp hedging | 500 bp discount, 150 bp hedging |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D facility | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
-| D facility | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
-| D facility | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
-| D facility | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
-| D facility | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
-| D facility | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
-| D facility | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
-| D facility | 70% | 5% | 700125.18 | 537706.64 | 212869.57 | 1031446.05 | 870684.11 | 549160.23 | 1694084.52 | 1536635.78 | 1221738.29 |
-| D facility | 70% | 10% | 1245151.38 | 958170.01 | 384207.27 | 1848491.79 | 1561559.50 | 987694.91 | 3093994.52 | 2807033.80 | 2233112.35 |
-| D facility | 70% | 25% | 1012643.21 | 809493.18 | 403193.12 | 1467732.39 | 1260093.69 | 844816.29 | 2478216.52 | 2260188.17 | 1824131.48 |
-| D facility | 70% | 50% | 1186484.46 | 985540.72 | 583653.26 | 1635020.20 | 1429912.25 | 1019696.35 | 2621768.21 | 2407498.82 | 1978960.05 |
-| D facility | 70% | 75% (capital-heavy) | 1369608.89 | 1168667.27 | 766784.02 | 1818139.30 | 1613032.75 | 1202819.65 | 2804906.21 | 2590636.82 | 2162098.05 |
-| D facility | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
-| D facility | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
-| D facility | 75% | 5% | 700165.20 | 537743.22 | 212899.26 | 1031484.50 | 870719.12 | 549188.36 | 1694123.59 | 1536671.41 | 1221767.05 |
-| D facility | 75% | 10% | 1319716.80 | 1014481.56 | 404011.08 | 1957481.68 | 1652936.58 | 1043846.40 | 3260365.70 | 2957601.05 | 2352071.75 |
-| D facility | 75% | 25% | 1197472.24 | 949026.52 | 452135.08 | 1763057.91 | 1507668.68 | 996890.24 | 3009454.80 | 2740957.41 | 2203962.62 |
-| D facility | 75% | 50% | 1357790.26 | 1114914.11 | 629161.81 | 1908474.16 | 1659174.51 | 1160575.21 | 3141969.24 | 2878280.76 | 2350903.79 |
-| D facility | 75% | 75% (capital-heavy) | 1540749.08 | 1297878.11 | 812136.17 | 2091476.91 | 1842180.78 | 1343588.52 | 3325107.24 | 3061418.76 | 2534041.79 |
-| D facility | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
-| D facility | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
-| D facility | 80% | 5% | 699829.07 | 537431.56 | 212636.53 | 1031148.45 | 870407.53 | 548925.70 | 1693788.54 | 1536360.83 | 1221505.39 |
-| D facility | 80% | 10% | 1380344.24 | 1060231.12 | 420004.87 | 2050214.89 | 1730665.48 | 1091566.66 | 3387159.95 | 3072346.40 | 2442719.32 |
-| D facility | 80% | 25% | 1490510.60 | 1170293.31 | 529858.74 | 2231548.80 | 1900431.97 | 1238198.33 | 3919253.62 | 3564328.18 | 2854477.30 |
-| D facility | 80% | 50% | 1658901.00 | 1342267.47 | 709000.40 | 2393147.04 | 2065499.97 | 1410205.85 | 4081910.28 | 3728932.10 | 3022975.76 |
-| D facility | 80% | 75% (capital-heavy) | 1841990.25 | 1525326.04 | 891997.62 | 2576365.17 | 2248686.69 | 1593329.73 | 4265001.22 | 3912022.81 | 3206065.99 |
-| D facility | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
-| D facility | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
-| D facility | 85% | 5% | 700023.82 | 537614.21 | 212795.01 | 1031343.24 | 870590.23 | 549084.23 | 1693983.26 | 1536543.45 | 1221663.84 |
-| D facility | 85% | 10% | 1399282.99 | 1074529.45 | 425022.36 | 2061922.51 | 1740482.16 | 1097601.47 | 3387201.54 | 3072387.58 | 2442759.68 |
-| D facility | 85% | 25% | 1976296.21 | 1537108.74 | 658733.78 | 3014651.87 | 2556956.92 | 1641567.02 | 5485418.09 | 4981713.71 | 3974304.95 |
-| D facility | 85% | 50% | 2172499.74 | 1730105.15 | 845315.98 | 3237213.11 | 2773145.31 | 1845009.71 | 5788462.69 | 5273366.60 | 4243174.43 |
-| D facility | 85% | 75% (capital-heavy) | 2352974.88 | 1911153.72 | 1027511.40 | 3413689.87 | 2950658.00 | 2024594.26 | 5958953.23 | 5445049.38 | 4417241.67 |
-| D facility | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
-| D facility | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
-| D+coverage gated facility (calibrated stress) | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
-| D+coverage gated facility (calibrated stress) | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
-| D+coverage gated facility (calibrated stress) | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
-| D+coverage gated facility (calibrated stress) | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
+| D facility | 60% | 5% | 756107.11 | 579939.82 | 227605.25 | 1115518.96 | 941148.73 | 592408.26 | 1834339.81 | 1663563.69 | 1322011.44 |
+| D facility | 60% | 10% | 1131989.79 | 872666.98 | 354021.35 | 1674028.10 | 1415267.65 | 897746.75 | 2787165.27 | 2529346.30 | 2013708.36 |
+| D facility | 60% | 25% | 767466.27 | 624332.76 | 338065.72 | 1080435.03 | 935385.47 | 645286.33 | 1753270.02 | 1604109.85 | 1305789.51 |
+| D facility | 60% | 50% | 946606.91 | 804431.96 | 520082.06 | 1257485.08 | 1113410.32 | 825260.80 | 1925873.14 | 1777713.79 | 1481395.08 |
+| D facility | 60% | 75% (capital-heavy) | 1129744.91 | 987569.96 | 703220.06 | 1440623.08 | 1296548.32 | 1008398.80 | 2109011.14 | 1960851.79 | 1664533.08 |
+| D facility | 60% | 100% (capital-heavy) | 1312882.91 | 1170707.96 | 886358.06 | 1623761.08 | 1479686.32 | 1191536.80 | 2292149.14 | 2143989.79 | 1847671.08 |
+| D facility | 60% | 150% (capital-heavy) | 1679158.91 | 1536983.96 | 1252634.06 | 1990037.08 | 1845962.32 | 1557812.80 | 2658425.14 | 2510265.79 | 2213947.08 |
+| D facility | 70% | 5% | 756307.41 | 580124.23 | 227757.86 | 1115719.40 | 941333.27 | 592561.01 | 1834540.10 | 1663748.08 | 1322164.03 |
+| D facility | 70% | 10% | 1330350.20 | 1022495.12 | 406784.96 | 1978943.92 | 1670921.87 | 1054877.76 | 3320807.09 | 3012299.17 | 2395283.34 |
+| D facility | 70% | 25% | 1063630.28 | 847988.42 | 416704.69 | 1546603.01 | 1326213.56 | 885434.66 | 2618430.95 | 2387082.23 | 1924384.80 |
+| D facility | 70% | 50% | 1237471.52 | 1024035.96 | 597164.83 | 1713890.81 | 1496032.11 | 1060314.72 | 2761982.63 | 2534392.88 | 2079213.37 |
+| D facility | 70% | 75% (capital-heavy) | 1420595.95 | 1207162.50 | 780295.59 | 1897009.92 | 1679152.62 | 1243438.02 | 2945120.63 | 2717530.88 | 2262351.37 |
+| D facility | 70% | 100% (capital-heavy) | 1603733.95 | 1390300.50 | 963433.59 | 2080147.92 | 1862290.62 | 1426576.02 | 3128258.63 | 2900668.88 | 2445489.37 |
+| D facility | 70% | 150% (capital-heavy) | 1970009.95 | 1756576.50 | 1329709.59 | 2446423.92 | 2228566.62 | 1792852.02 | 3494534.63 | 3266944.88 | 2811765.37 |
+| D facility | 75% | 5% | 756347.43 | 580160.80 | 227787.55 | 1115757.85 | 941368.28 | 592589.13 | 1834579.18 | 1663783.71 | 1322192.79 |
+| D facility | 75% | 10% | 1414366.29 | 1085941.92 | 429093.20 | 2102527.40 | 1774533.25 | 1118544.94 | 3510084.79 | 3183596.83 | 2530620.90 |
+| D facility | 75% | 25% | 1257480.82 | 994332.99 | 468037.35 | 1856404.58 | 1585924.31 | 1044963.77 | 3177478.82 | 2893019.14 | 2324099.79 |
+| D facility | 75% | 50% | 1417798.84 | 1160220.59 | 645064.08 | 2001820.84 | 1737430.14 | 1208648.74 | 3309993.25 | 3030342.49 | 2471040.96 |
+| D facility | 75% | 75% (capital-heavy) | 1600757.66 | 1343184.59 | 828038.44 | 2184823.58 | 1920436.41 | 1391662.06 | 3493131.25 | 3213480.49 | 2654178.96 |
+| D facility | 75% | 100% (capital-heavy) | 1783895.66 | 1526322.59 | 1011176.44 | 2367961.58 | 2103574.41 | 1574800.06 | 3676269.25 | 3396618.49 | 2837316.96 |
+| D facility | 75% | 150% (capital-heavy) | 2150171.66 | 1892598.59 | 1377452.44 | 2734237.58 | 2469850.41 | 1941076.06 | 4042545.25 | 3762894.49 | 3203592.96 |
+| D facility | 80% | 5% | 756011.31 | 579849.14 | 227524.82 | 1115421.80 | 941056.69 | 592326.47 | 1834244.13 | 1663473.13 | 1321931.13 |
+| D facility | 80% | 10% | 1483958.39 | 1138459.80 | 447462.62 | 2209127.47 | 1863887.19 | 1173406.64 | 3666242.32 | 3324915.95 | 2642263.22 |
+| D facility | 80% | 25% | 1564574.58 | 1226211.62 | 549485.69 | 2347694.59 | 1997800.86 | 1298013.41 | 4132187.57 | 3757033.40 | 3006725.07 |
+| D facility | 80% | 50% | 1732964.98 | 1398185.77 | 728627.35 | 2509292.82 | 2162868.86 | 1470020.93 | 4294844.22 | 3921637.32 | 3175223.53 |
+| D facility | 80% | 75% (capital-heavy) | 1916054.23 | 1581244.34 | 911624.58 | 2692510.96 | 2346055.58 | 1653144.81 | 4477935.17 | 4104728.03 | 3358313.76 |
+| D facility | 80% | 100% (capital-heavy) | 2099148.88 | 1764338.77 | 1094718.54 | 2875601.45 | 2529145.83 | 1836234.59 | 4661073.17 | 4287866.03 | 3541451.76 |
+| D facility | 80% | 150% (capital-heavy) | 2465424.88 | 2130614.77 | 1460994.54 | 3241877.45 | 2895421.83 | 2202510.59 | 5027349.17 | 4654142.03 | 3907727.76 |
+| D facility | 85% | 5% | 756206.05 | 580031.80 | 227683.30 | 1115616.58 | 941239.39 | 592485.00 | 1834438.84 | 1663655.75 | 1322089.58 |
+| D facility | 85% | 10% | 1511647.46 | 1159364.62 | 454798.94 | 2230469.20 | 1881780.48 | 1184403.02 | 3668112.70 | 3326612.19 | 2643611.16 |
+| D facility | 85% | 25% | 2072224.16 | 1609534.33 | 684154.69 | 3167008.02 | 2684682.16 | 1720030.43 | 5773201.92 | 5242158.08 | 4180070.39 |
+| D facility | 85% | 50% | 2268427.68 | 1802530.75 | 870736.89 | 3389569.25 | 2900870.55 | 1923473.13 | 6076246.52 | 5533810.97 | 4448939.87 |
+| D facility | 85% | 75% (capital-heavy) | 2448902.83 | 1983579.32 | 1052932.30 | 3566046.02 | 3078383.24 | 2103057.68 | 6246737.06 | 5705493.74 | 4623007.11 |
+| D facility | 85% | 100% (capital-heavy) | 2631860.35 | 2166535.93 | 1235887.08 | 3749051.97 | 3261388.52 | 2286061.61 | 6429875.06 | 5888631.74 | 4806145.11 |
+| D facility | 85% | 150% (capital-heavy) | 2998136.35 | 2532811.93 | 1602163.08 | 4115327.97 | 3627664.52 | 2652337.61 | 6796151.06 | 6254907.74 | 5172421.11 |
+| D+coverage gated facility (calibrated stress) | 60% | 5% | 756107.11 | 579939.82 | 227605.25 | 1115518.96 | 941148.73 | 592408.26 | 1834339.81 | 1663563.69 | 1322011.44 |
+| D+coverage gated facility (calibrated stress) | 60% | 10% | 1131989.79 | 872666.98 | 354021.35 | 1674028.10 | 1415267.65 | 897746.75 | 2787165.27 | 2529346.30 | 2013708.36 |
+| D+coverage gated facility (calibrated stress) | 60% | 25% | 767466.27 | 624332.76 | 338065.72 | 1080435.03 | 935385.47 | 645286.33 | 1753270.02 | 1604109.85 | 1305789.51 |
+| D+coverage gated facility (calibrated stress) | 60% | 50% | 946606.91 | 804431.96 | 520082.06 | 1257485.08 | 1113410.32 | 825260.80 | 1925873.14 | 1777713.79 | 1481395.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 1129744.91 | 987569.96 | 703220.06 | 1440623.08 | 1296548.32 | 1008398.80 | 2109011.14 | 1960851.79 | 1664533.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 1312882.91 | 1170707.96 | 886358.06 | 1623761.08 | 1479686.32 | 1191536.80 | 2292149.14 | 2143989.79 | 1847671.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 1679158.91 | 1536983.96 | 1252634.06 | 1990037.08 | 1845962.32 | 1557812.80 | 2658425.14 | 2510265.79 | 2213947.08 |
 | D+coverage gated facility (calibrated stress) | 70% | 5% | 43211.63 | 41688.03 | 38640.84 | 46222.74 | 44714.20 | 41697.11 | 52243.74 | 50765.30 | 47808.42 |
 | D+coverage gated facility (calibrated stress) | 70% | 10% | 85791.47 | 82797.93 | 76810.85 | 91812.55 | 88849.12 | 82922.25 | 103854.72 | 100951.50 | 95145.05 |
 | D+coverage gated facility (calibrated stress) | 70% | 25% | 202058.13 | 197447.14 | 188225.18 | 212320.59 | 207615.21 | 198204.44 | 234880.41 | 229967.25 | 220140.94 |
-| D+coverage gated facility (calibrated stress) | 70% | 50% | 525602.28 | 486574.68 | 408519.48 | 612718.08 | 572882.30 | 493210.76 | 804342.21 | 762728.30 | 679500.47 |
-| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 1369608.89 | 1168667.27 | 766784.02 | 1818139.30 | 1613032.75 | 1202819.65 | 2804906.21 | 2590636.82 | 2162098.05 |
-| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
-| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
+| D+coverage gated facility (calibrated stress) | 70% | 50% | 535908.37 | 494355.78 | 411250.59 | 628660.31 | 586247.21 | 501421.01 | 832683.97 | 788377.58 | 699764.82 |
+| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 1420595.95 | 1207162.50 | 780295.59 | 1897009.92 | 1679152.62 | 1243438.02 | 2945120.63 | 2717530.88 | 2262351.37 |
+| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 1603733.95 | 1390300.50 | 963433.59 | 2080147.92 | 1862290.62 | 1426576.02 | 3128258.63 | 2900668.88 | 2445489.37 |
+| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 1970009.95 | 1756576.50 | 1329709.59 | 2446423.92 | 2228566.62 | 1792852.02 | 3494534.63 | 3266944.88 | 2811765.37 |
 | D+coverage gated facility (calibrated stress) | 75% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (calibrated stress) | 75% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (calibrated stress) | 75% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
-| D+coverage gated facility (calibrated stress) | 75% | 50% | 533687.81 | 492716.76 | 410774.65 | 626537.01 | 584483.86 | 500377.57 | 834482.35 | 790005.12 | 701050.67 |
-| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 1086805.65 | 955150.82 | 691841.16 | 1385342.68 | 1250204.92 | 979929.39 | 2054065.63 | 1911126.10 | 1625247.04 |
-| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
-| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
+| D+coverage gated facility (calibrated stress) | 75% | 50% | 545834.55 | 501887.55 | 413993.54 | 645431.94 | 600324.11 | 510108.46 | 868493.23 | 820784.97 | 725368.45 |
+| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 1114440.48 | 976015.11 | 699164.39 | 1428330.19 | 1286242.78 | 1002067.96 | 2131443.15 | 1981152.75 | 1680571.96 |
+| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 1783895.66 | 1526322.59 | 1011176.44 | 2367961.58 | 2103574.41 | 1574800.06 | 3676269.25 | 3396618.49 | 2837316.96 |
+| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 2150171.66 | 1892598.59 | 1377452.44 | 2734237.58 | 2469850.41 | 1941076.06 | 4042545.25 | 3762894.49 | 3203592.96 |
 | D+coverage gated facility (calibrated stress) | 80% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (calibrated stress) | 80% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (calibrated stress) | 80% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
 | D+coverage gated facility (calibrated stress) | 80% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
-| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 769541.62 | 715627.32 | 607798.74 | 894570.72 | 838782.35 | 727205.60 | 1181711.41 | 1121645.53 | 1001513.77 |
-| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
-| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
+| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 784329.29 | 726792.02 | 611717.47 | 917760.49 | 858223.10 | 739148.32 | 1224225.98 | 1160121.22 | 1031911.69 |
+| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 2099148.88 | 1764338.77 | 1094718.54 | 2875601.45 | 2529145.83 | 1836234.59 | 4661073.17 | 4287866.03 | 3541451.76 |
+| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 2465424.88 | 2130614.77 | 1460994.54 | 3241877.45 | 2895421.83 | 2202510.59 | 5027349.17 | 4654142.03 | 3907727.76 |
 | D+coverage gated facility (calibrated stress) | 85% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (calibrated stress) | 85% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (calibrated stress) | 85% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
-| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
-| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
-| D+coverage gated facility (15% stress) | 60% | 5% | 699924.88 | 537522.24 | 212716.96 | 1031245.61 | 870499.57 | 549007.48 | 1693884.23 | 1536451.39 | 1221585.70 |
-| D+coverage gated facility (15% stress) | 60% | 10% | 1062690.86 | 820346.28 | 335657.13 | 1568241.52 | 1326583.23 | 843266.65 | 2604267.47 | 2363823.79 | 1882936.43 |
-| D+coverage gated facility (15% stress) | 60% | 25% | 732375.95 | 597839.56 | 328766.78 | 1026546.32 | 890208.76 | 617533.65 | 1658964.77 | 1518763.60 | 1238361.26 |
-| D+coverage gated facility (15% stress) | 60% | 50% | 911516.59 | 777938.77 | 510783.13 | 1203596.37 | 1068233.62 | 797508.11 | 1831567.90 | 1692367.54 | 1413966.83 |
-| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 1094654.59 | 961076.77 | 693921.13 | 1386734.37 | 1251371.62 | 980646.11 | 2014705.90 | 1875505.54 | 1597104.83 |
-| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 1277792.59 | 1144214.77 | 877059.13 | 1569872.37 | 1434509.62 | 1163784.11 | 2197843.90 | 2058643.54 | 1780242.83 |
-| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 1644068.59 | 1510490.77 | 1243335.13 | 1936148.37 | 1800785.62 | 1530060.11 | 2564119.90 | 2424919.54 | 2146518.83 |
+| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 2631860.35 | 2166535.93 | 1235887.08 | 3749051.97 | 3261388.52 | 2286061.61 | 6429875.06 | 5888631.74 | 4806145.11 |
+| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 2998136.35 | 2532811.93 | 1602163.08 | 4115327.97 | 3627664.52 | 2652337.61 | 6796151.06 | 6254907.74 | 5172421.11 |
+| D+coverage gated facility (15% stress) | 60% | 5% | 756107.11 | 579939.82 | 227605.25 | 1115518.96 | 941148.73 | 592408.26 | 1834339.81 | 1663563.69 | 1322011.44 |
+| D+coverage gated facility (15% stress) | 60% | 10% | 1131989.79 | 872666.98 | 354021.35 | 1674028.10 | 1415267.65 | 897746.75 | 2787165.27 | 2529346.30 | 2013708.36 |
+| D+coverage gated facility (15% stress) | 60% | 25% | 767466.27 | 624332.76 | 338065.72 | 1080435.03 | 935385.47 | 645286.33 | 1753270.02 | 1604109.85 | 1305789.51 |
+| D+coverage gated facility (15% stress) | 60% | 50% | 946606.91 | 804431.96 | 520082.06 | 1257485.08 | 1113410.32 | 825260.80 | 1925873.14 | 1777713.79 | 1481395.08 |
+| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 1129744.91 | 987569.96 | 703220.06 | 1440623.08 | 1296548.32 | 1008398.80 | 2109011.14 | 1960851.79 | 1664533.08 |
+| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 1312882.91 | 1170707.96 | 886358.06 | 1623761.08 | 1479686.32 | 1191536.80 | 2292149.14 | 2143989.79 | 1847671.08 |
+| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 1679158.91 | 1536983.96 | 1252634.06 | 1990037.08 | 1845962.32 | 1557812.80 | 2658425.14 | 2510265.79 | 2213947.08 |
 | D+coverage gated facility (15% stress) | 70% | 5% | 43211.63 | 41688.03 | 38640.84 | 46222.74 | 44714.20 | 41697.11 | 52243.74 | 50765.30 | 47808.42 |
 | D+coverage gated facility (15% stress) | 70% | 10% | 85791.47 | 82797.93 | 76810.85 | 91812.55 | 88849.12 | 82922.25 | 103854.72 | 100951.50 | 95145.05 |
 | D+coverage gated facility (15% stress) | 70% | 25% | 202058.13 | 197447.14 | 188225.18 | 212320.59 | 207615.21 | 198204.44 | 234880.41 | 229967.25 | 220140.94 |
-| D+coverage gated facility (15% stress) | 70% | 50% | 1186484.46 | 985540.72 | 583653.26 | 1635020.20 | 1429912.25 | 1019696.35 | 2621768.21 | 2407498.82 | 1978960.05 |
-| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 1369608.89 | 1168667.27 | 766784.02 | 1818139.30 | 1613032.75 | 1202819.65 | 2804906.21 | 2590636.82 | 2162098.05 |
-| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 1552746.89 | 1351805.27 | 949922.02 | 2001277.30 | 1796170.75 | 1385957.65 | 2988044.21 | 2773774.82 | 2345236.05 |
-| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 1919022.89 | 1718081.27 | 1316198.02 | 2367553.30 | 2162446.75 | 1752233.65 | 3354320.21 | 3140050.82 | 2711512.05 |
+| D+coverage gated facility (15% stress) | 70% | 50% | 1237471.52 | 1024035.96 | 597164.83 | 1713890.81 | 1496032.11 | 1060314.72 | 2761982.63 | 2534392.88 | 2079213.37 |
+| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 1420595.95 | 1207162.50 | 780295.59 | 1897009.92 | 1679152.62 | 1243438.02 | 2945120.63 | 2717530.88 | 2262351.37 |
+| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 1603733.95 | 1390300.50 | 963433.59 | 2080147.92 | 1862290.62 | 1426576.02 | 3128258.63 | 2900668.88 | 2445489.37 |
+| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 1970009.95 | 1756576.50 | 1329709.59 | 2446423.92 | 2228566.62 | 1792852.02 | 3494534.63 | 3266944.88 | 2811765.37 |
 | D+coverage gated facility (15% stress) | 75% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (15% stress) | 75% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (15% stress) | 75% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
 | D+coverage gated facility (15% stress) | 75% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
-| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 1540749.08 | 1297878.11 | 812136.17 | 2091476.91 | 1842180.78 | 1343588.52 | 3325107.24 | 3061418.76 | 2534041.79 |
-| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 1723887.08 | 1481016.11 | 995274.17 | 2274614.91 | 2025318.78 | 1526726.52 | 3508245.24 | 3244556.76 | 2717179.79 |
-| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 2090163.08 | 1847292.11 | 1361550.17 | 2640890.91 | 2391594.78 | 1893002.52 | 3874521.24 | 3610832.76 | 3083455.79 |
+| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 1600757.66 | 1343184.59 | 828038.44 | 2184823.58 | 1920436.41 | 1391662.06 | 3493131.25 | 3213480.49 | 2654178.96 |
+| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 1783895.66 | 1526322.59 | 1011176.44 | 2367961.58 | 2103574.41 | 1574800.06 | 3676269.25 | 3396618.49 | 2837316.96 |
+| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 2150171.66 | 1892598.59 | 1377452.44 | 2734237.58 | 2469850.41 | 1941076.06 | 4042545.25 | 3762894.49 | 3203592.96 |
 | D+coverage gated facility (15% stress) | 80% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (15% stress) | 80% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (15% stress) | 80% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
 | D+coverage gated facility (15% stress) | 80% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
 | D+coverage gated facility (15% stress) | 80% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
-| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 2025084.90 | 1708420.46 | 1075091.59 | 2759455.66 | 2431776.95 | 1776419.51 | 4448139.22 | 4095160.81 | 3389203.99 |
-| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 2391360.90 | 2074696.46 | 1441367.59 | 3125731.66 | 2798052.95 | 2142695.51 | 4814415.22 | 4461436.81 | 3755479.99 |
+| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 2099148.88 | 1764338.77 | 1094718.54 | 2875601.45 | 2529145.83 | 1836234.59 | 4661073.17 | 4287866.03 | 3541451.76 |
+| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 2465424.88 | 2130614.77 | 1460994.54 | 3241877.45 | 2895421.83 | 2202510.59 | 5027349.17 | 4654142.03 | 3907727.76 |
 | D+coverage gated facility (15% stress) | 85% | 5% | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 | 36652.60 |
 | D+coverage gated facility (15% stress) | 85% | 10% | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 | 73280.20 |
 | D+coverage gated facility (15% stress) | 85% | 25% | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 | 183163.00 |
 | D+coverage gated facility (15% stress) | 85% | 50% | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 | 366301.00 |
 | D+coverage gated facility (15% stress) | 85% | 75% (capital-heavy) | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 | 549439.00 |
-| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 2535932.41 | 2094110.33 | 1210466.18 | 3596695.82 | 3133663.28 | 2207598.19 | 6142091.23 | 5628187.38 | 4600379.67 |
-| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 2902208.41 | 2460386.33 | 1576742.18 | 3962971.82 | 3499939.28 | 2573874.19 | 6508367.23 | 5994463.38 | 4966655.67 |
+| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 2631860.35 | 2166535.93 | 1235887.08 | 3749051.97 | 3261388.52 | 2286061.61 | 6429875.06 | 5888631.74 | 4806145.11 |
+| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 2998136.35 | 2532811.93 | 1602163.08 | 4115327.97 | 3627664.52 | 2652337.61 | 6796151.06 | 6254907.74 | 5172421.11 |
 
 Facility providers, excluding fees:
 
 | Strategy | lltvBoost | Capacity | 200 bp discount, 0 bp hedging | 200 bp discount, 50 bp hedging | 200 bp discount, 150 bp hedging | 300 bp discount, 0 bp hedging | 300 bp discount, 50 bp hedging | 300 bp discount, 150 bp hedging | 500 bp discount, 0 bp hedging | 500 bp discount, 50 bp hedging | 500 bp discount, 150 bp hedging |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D facility | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
-| D facility | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
-| D facility | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
-| D facility | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D facility | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D facility | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D facility | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D facility | 70% | 5% | 663472.58 | 501054.04 | 176216.97 | 994793.45 | 834031.51 | 512507.63 | 1657431.92 | 1499983.18 | 1185085.69 |
-| D facility | 70% | 10% | 1171871.18 | 884889.81 | 310927.07 | 1775211.59 | 1488279.30 | 914414.71 | 3020714.32 | 2733753.60 | 2159832.15 |
-| D facility | 70% | 25% | 829480.21 | 626330.18 | 220030.12 | 1284569.39 | 1076930.69 | 661653.29 | 2295053.52 | 2077025.17 | 1640968.48 |
-| D facility | 70% | 50% | 820183.46 | 619239.72 | 217352.26 | 1268719.20 | 1063611.25 | 653395.35 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D facility | 70% | 75% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D facility | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D facility | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D facility | 75% | 5% | 663512.60 | 501090.62 | 176246.66 | 994831.90 | 834066.52 | 512535.76 | 1657470.99 | 1500018.81 | 1185114.45 |
-| D facility | 75% | 10% | 1246436.60 | 941201.36 | 330730.88 | 1884201.48 | 1579656.38 | 970566.20 | 3187085.50 | 2884320.85 | 2278791.55 |
-| D facility | 75% | 25% | 1014309.24 | 765863.52 | 268972.08 | 1579894.91 | 1324505.68 | 813727.24 | 2826291.80 | 2557794.41 | 2020799.62 |
-| D facility | 75% | 50% | 991489.26 | 748613.11 | 262860.81 | 1542173.16 | 1292873.51 | 794274.21 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D facility | 75% | 75% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D facility | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D facility | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D facility | 80% | 5% | 663176.47 | 500778.96 | 175983.93 | 994495.85 | 833754.93 | 512273.10 | 1657135.94 | 1499708.23 | 1184852.79 |
-| D facility | 80% | 10% | 1307064.04 | 986950.92 | 346724.67 | 1976934.69 | 1657385.28 | 1018286.46 | 3313879.75 | 2999066.20 | 2369439.12 |
-| D facility | 80% | 25% | 1307347.60 | 987130.31 | 346695.74 | 2048385.80 | 1717268.97 | 1055035.33 | 3736090.62 | 3381165.18 | 2671314.30 |
-| D facility | 80% | 50% | 1292600.00 | 975966.47 | 342699.40 | 2026846.04 | 1699198.97 | 1043904.85 | 3715609.28 | 3362631.10 | 2656674.76 |
-| D facility | 80% | 75% (capital-heavy) | 1292551.25 | 975887.04 | 342558.62 | 2026926.17 | 1699247.69 | 1043890.73 | 3715562.22 | 3362583.81 | 2656626.99 |
-| D facility | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
-| D facility | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
-| D facility | 85% | 5% | 663371.22 | 500961.61 | 176142.41 | 994690.64 | 833937.63 | 512431.63 | 1657330.66 | 1499890.85 | 1185011.24 |
-| D facility | 85% | 10% | 1326002.79 | 1001249.25 | 351742.16 | 1988642.31 | 1667201.96 | 1024321.27 | 3313921.34 | 2999107.38 | 2369479.48 |
-| D facility | 85% | 25% | 1793133.21 | 1353945.74 | 475570.78 | 2831488.87 | 2373793.92 | 1458404.02 | 5302255.09 | 4798550.71 | 3791141.95 |
-| D facility | 85% | 50% | 1806198.74 | 1363804.15 | 479014.98 | 2870912.11 | 2406844.31 | 1478708.71 | 5422161.69 | 4907065.60 | 3876873.43 |
-| D facility | 85% | 75% (capital-heavy) | 1803535.88 | 1361714.72 | 478072.40 | 2864250.87 | 2401219.00 | 1475155.26 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D facility | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D facility | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D+coverage gated facility (calibrated stress) | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
-| D+coverage gated facility (calibrated stress) | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
-| D+coverage gated facility (calibrated stress) | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
-| D+coverage gated facility (calibrated stress) | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D facility | 60% | 5% | 719454.51 | 543287.22 | 190952.65 | 1078866.36 | 904496.13 | 555755.66 | 1797687.21 | 1626911.09 | 1285358.84 |
+| D facility | 60% | 10% | 1058709.59 | 799386.78 | 280741.15 | 1600747.90 | 1341987.45 | 824466.55 | 2713885.07 | 2456066.10 | 1940428.16 |
+| D facility | 60% | 25% | 584303.27 | 441169.76 | 154902.72 | 897272.03 | 752222.47 | 462123.33 | 1570107.02 | 1420946.85 | 1122626.51 |
+| D facility | 60% | 50% | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D facility | 60% | 75% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D facility | 60% | 100% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D facility | 60% | 150% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D facility | 70% | 5% | 719654.81 | 543471.63 | 191105.26 | 1079066.80 | 904680.67 | 555908.41 | 1797887.50 | 1627095.48 | 1285511.43 |
+| D facility | 70% | 10% | 1257070.00 | 949214.92 | 333504.76 | 1905663.72 | 1597641.67 | 981597.56 | 3247526.89 | 2939018.97 | 2322003.14 |
+| D facility | 70% | 25% | 880467.28 | 664825.42 | 233541.69 | 1363440.01 | 1143050.56 | 702271.66 | 2435267.95 | 2203919.23 | 1741221.80 |
+| D facility | 70% | 50% | 871170.52 | 657734.96 | 230863.83 | 1347589.81 | 1129731.11 | 694013.72 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D facility | 70% | 75% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D facility | 70% | 100% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D facility | 70% | 150% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D facility | 75% | 5% | 719694.83 | 543508.20 | 191134.95 | 1079105.25 | 904715.68 | 555936.53 | 1797926.58 | 1627131.11 | 1285540.19 |
+| D facility | 75% | 10% | 1341086.09 | 1012661.72 | 355813.00 | 2029247.20 | 1701253.05 | 1045264.74 | 3436804.59 | 3110316.63 | 2457340.70 |
+| D facility | 75% | 25% | 1074317.82 | 811169.99 | 284874.35 | 1673241.58 | 1402761.31 | 861800.77 | 2994315.82 | 2709856.14 | 2140936.79 |
+| D facility | 75% | 50% | 1051497.84 | 793919.59 | 278763.08 | 1635519.84 | 1371129.14 | 842347.74 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D facility | 75% | 75% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D facility | 75% | 100% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D facility | 75% | 150% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D facility | 80% | 5% | 719358.71 | 543196.54 | 190872.22 | 1078769.20 | 904404.09 | 555673.87 | 1797591.53 | 1626820.53 | 1285278.53 |
+| D facility | 80% | 10% | 1410678.19 | 1065179.60 | 374182.42 | 2135847.27 | 1790606.99 | 1100126.44 | 3592962.12 | 3251635.75 | 2568983.02 |
+| D facility | 80% | 25% | 1381411.58 | 1043048.62 | 366322.69 | 2164531.59 | 1814637.86 | 1114850.41 | 3949024.57 | 3573870.40 | 2823562.07 |
+| D facility | 80% | 50% | 1366663.98 | 1031884.77 | 362326.35 | 2142991.82 | 1796567.86 | 1103719.93 | 3928543.22 | 3555336.32 | 2808922.53 |
+| D facility | 80% | 75% (capital-heavy) | 1366615.23 | 1031805.34 | 362185.58 | 2143071.96 | 1796616.58 | 1103705.81 | 3928496.17 | 3555289.03 | 2808874.76 |
+| D facility | 80% | 100% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
+| D facility | 80% | 150% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
+| D facility | 85% | 5% | 719553.45 | 543379.20 | 191030.70 | 1078963.98 | 904586.79 | 555832.40 | 1797786.24 | 1627003.15 | 1285436.98 |
+| D facility | 85% | 10% | 1438367.26 | 1086084.42 | 381518.74 | 2157189.00 | 1808500.28 | 1111122.82 | 3594832.50 | 3253331.99 | 2570330.96 |
+| D facility | 85% | 25% | 1889061.16 | 1426371.33 | 500991.69 | 2983845.02 | 2501519.16 | 1536867.43 | 5590038.92 | 5058995.08 | 3996907.39 |
+| D facility | 85% | 50% | 1902126.68 | 1436229.75 | 504435.89 | 3023268.25 | 2534569.55 | 1557172.13 | 5709945.52 | 5167509.97 | 4082638.87 |
+| D facility | 85% | 75% (capital-heavy) | 1899463.83 | 1434140.32 | 503493.30 | 3016607.02 | 2528944.24 | 1553618.68 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D facility | 85% | 100% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D facility | 85% | 150% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D+coverage gated facility (calibrated stress) | 60% | 5% | 719454.51 | 543287.22 | 190952.65 | 1078866.36 | 904496.13 | 555755.66 | 1797687.21 | 1626911.09 | 1285358.84 |
+| D+coverage gated facility (calibrated stress) | 60% | 10% | 1058709.59 | 799386.78 | 280741.15 | 1600747.90 | 1341987.45 | 824466.55 | 2713885.07 | 2456066.10 | 1940428.16 |
+| D+coverage gated facility (calibrated stress) | 60% | 25% | 584303.27 | 441169.76 | 154902.72 | 897272.03 | 752222.47 | 462123.33 | 1570107.02 | 1420946.85 | 1122626.51 |
+| D+coverage gated facility (calibrated stress) | 60% | 50% | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 75% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 100% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (calibrated stress) | 60% | 150% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
 | D+coverage gated facility (calibrated stress) | 70% | 5% | 6559.03 | 5035.43 | 1988.24 | 9570.14 | 8061.60 | 5044.51 | 15591.14 | 14112.70 | 11155.82 |
 | D+coverage gated facility (calibrated stress) | 70% | 10% | 12511.27 | 9517.73 | 3530.65 | 18532.35 | 15568.92 | 9642.05 | 30574.52 | 27671.30 | 21864.84 |
 | D+coverage gated facility (calibrated stress) | 70% | 25% | 18895.13 | 14284.14 | 5062.18 | 29157.59 | 24452.21 | 15041.44 | 51717.41 | 46804.25 | 36977.94 |
-| D+coverage gated facility (calibrated stress) | 70% | 50% | 159301.28 | 120273.68 | 42218.48 | 246417.08 | 206581.30 | 126909.76 | 438041.21 | 396427.30 | 313199.47 |
-| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (calibrated stress) | 70% | 50% | 169607.37 | 128054.78 | 44949.59 | 262359.31 | 219946.21 | 135120.01 | 466382.97 | 422076.58 | 333463.82 |
+| D+coverage gated facility (calibrated stress) | 70% | 75% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D+coverage gated facility (calibrated stress) | 70% | 100% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D+coverage gated facility (calibrated stress) | 70% | 150% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
 | D+coverage gated facility (calibrated stress) | 75% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 75% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 75% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (calibrated stress) | 75% | 50% | 167386.81 | 126415.76 | 44473.65 | 260236.01 | 218182.86 | 134076.57 | 468181.35 | 423704.12 | 334749.67 |
-| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 537366.65 | 405711.82 | 142402.16 | 835903.68 | 700765.92 | 430490.39 | 1504626.63 | 1361687.10 | 1075808.04 |
-| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (calibrated stress) | 75% | 50% | 179533.55 | 135586.55 | 47692.54 | 279130.94 | 234023.11 | 143807.46 | 502192.23 | 454483.97 | 359067.45 |
+| D+coverage gated facility (calibrated stress) | 75% | 75% (capital-heavy) | 565001.48 | 426576.11 | 149725.39 | 878891.19 | 736803.78 | 452628.96 | 1582004.15 | 1431713.75 | 1131132.96 |
+| D+coverage gated facility (calibrated stress) | 75% | 100% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D+coverage gated facility (calibrated stress) | 75% | 150% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
 | D+coverage gated facility (calibrated stress) | 80% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 80% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 80% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 80% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 220102.62 | 166188.32 | 58359.74 | 345131.72 | 289343.35 | 177766.60 | 632272.41 | 572206.53 | 452074.77 |
-| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
-| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (calibrated stress) | 80% | 75% (capital-heavy) | 234890.29 | 177353.02 | 62278.47 | 368321.49 | 308784.10 | 189709.32 | 674786.98 | 610682.22 | 482472.69 |
+| D+coverage gated facility (calibrated stress) | 80% | 100% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
+| D+coverage gated facility (calibrated stress) | 80% | 150% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
 | D+coverage gated facility (calibrated stress) | 85% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (calibrated stress) | 85% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D+coverage gated facility (15% stress) | 60% | 5% | 663272.28 | 500869.64 | 176064.36 | 994593.01 | 833846.97 | 512354.88 | 1657231.63 | 1499798.79 | 1184933.10 |
-| D+coverage gated facility (15% stress) | 60% | 10% | 989410.66 | 747066.08 | 262376.93 | 1494961.32 | 1253303.03 | 769986.45 | 2530987.27 | 2290543.59 | 1809656.23 |
-| D+coverage gated facility (15% stress) | 60% | 25% | 549212.95 | 414676.56 | 145603.78 | 843383.32 | 707045.76 | 434370.65 | 1475801.77 | 1335600.60 | 1055198.26 |
-| D+coverage gated facility (15% stress) | 60% | 50% | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
-| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 545215.59 | 411637.77 | 144482.13 | 837295.37 | 701932.62 | 431207.11 | 1465266.90 | 1326066.54 | 1047665.83 |
+| D+coverage gated facility (calibrated stress) | 85% | 100% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D+coverage gated facility (calibrated stress) | 85% | 150% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D+coverage gated facility (15% stress) | 60% | 5% | 719454.51 | 543287.22 | 190952.65 | 1078866.36 | 904496.13 | 555755.66 | 1797687.21 | 1626911.09 | 1285358.84 |
+| D+coverage gated facility (15% stress) | 60% | 10% | 1058709.59 | 799386.78 | 280741.15 | 1600747.90 | 1341987.45 | 824466.55 | 2713885.07 | 2456066.10 | 1940428.16 |
+| D+coverage gated facility (15% stress) | 60% | 25% | 584303.27 | 441169.76 | 154902.72 | 897272.03 | 752222.47 | 462123.33 | 1570107.02 | 1420946.85 | 1122626.51 |
+| D+coverage gated facility (15% stress) | 60% | 50% | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (15% stress) | 60% | 75% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (15% stress) | 60% | 100% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
+| D+coverage gated facility (15% stress) | 60% | 150% (capital-heavy) | 580305.91 | 438130.96 | 153781.06 | 891184.08 | 747109.32 | 458959.80 | 1559572.14 | 1411412.79 | 1115094.08 |
 | D+coverage gated facility (15% stress) | 70% | 5% | 6559.03 | 5035.43 | 1988.24 | 9570.14 | 8061.60 | 5044.51 | 15591.14 | 14112.70 | 11155.82 |
 | D+coverage gated facility (15% stress) | 70% | 10% | 12511.27 | 9517.73 | 3530.65 | 18532.35 | 15568.92 | 9642.05 | 30574.52 | 27671.30 | 21864.84 |
 | D+coverage gated facility (15% stress) | 70% | 25% | 18895.13 | 14284.14 | 5062.18 | 29157.59 | 24452.21 | 15041.44 | 51717.41 | 46804.25 | 36977.94 |
-| D+coverage gated facility (15% stress) | 70% | 50% | 820183.46 | 619239.72 | 217352.26 | 1268719.20 | 1063611.25 | 653395.35 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
-| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 820169.89 | 619228.27 | 217345.02 | 1268700.30 | 1063593.75 | 653380.65 | 2255467.21 | 2041197.82 | 1612659.05 |
+| D+coverage gated facility (15% stress) | 70% | 50% | 871170.52 | 657734.96 | 230863.83 | 1347589.81 | 1129731.11 | 694013.72 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D+coverage gated facility (15% stress) | 70% | 75% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D+coverage gated facility (15% stress) | 70% | 100% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
+| D+coverage gated facility (15% stress) | 70% | 150% (capital-heavy) | 871156.95 | 657723.50 | 230856.59 | 1347570.92 | 1129713.62 | 693999.02 | 2395681.63 | 2168091.88 | 1712912.37 |
 | D+coverage gated facility (15% stress) | 75% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 75% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 75% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 75% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
-| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 991310.08 | 748439.11 | 262697.17 | 1542037.91 | 1292741.78 | 794149.52 | 2775668.24 | 2511979.76 | 1984602.79 |
+| D+coverage gated facility (15% stress) | 75% | 75% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D+coverage gated facility (15% stress) | 75% | 100% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
+| D+coverage gated facility (15% stress) | 75% | 150% (capital-heavy) | 1051318.66 | 793745.59 | 278599.44 | 1635384.58 | 1370997.41 | 842223.06 | 2943692.25 | 2664041.49 | 2104739.96 |
 | D+coverage gated facility (15% stress) | 80% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 80% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 80% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 80% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 80% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
-| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 1292507.90 | 975843.46 | 342514.59 | 2026878.66 | 1699199.95 | 1043842.51 | 3715562.22 | 3362583.81 | 2656626.99 |
+| D+coverage gated facility (15% stress) | 80% | 100% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
+| D+coverage gated facility (15% stress) | 80% | 150% (capital-heavy) | 1366571.88 | 1031761.77 | 362141.54 | 2143024.45 | 1796568.83 | 1103657.59 | 3928496.17 | 3555289.03 | 2808874.76 |
 | D+coverage gated facility (15% stress) | 85% | 5% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 85% | 10% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 85% | 25% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 85% | 50% | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 | D+coverage gated facility (15% stress) | 85% | 75% (capital-heavy) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
-| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
-| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 1803355.41 | 1361533.33 | 477889.18 | 2864118.82 | 2401086.28 | 1475021.19 | 5409514.23 | 4895610.38 | 3867802.67 |
+| D+coverage gated facility (15% stress) | 85% | 100% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
+| D+coverage gated facility (15% stress) | 85% | 150% (capital-heavy) | 1899283.35 | 1433958.93 | 503310.08 | 3016474.97 | 2528811.52 | 1553484.61 | 5697298.06 | 5156054.74 | 4073568.11 |
 
 Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L after hedging:
 
@@ -420,6 +473,16 @@ Baseline liquidators (the bonus replaces the discount; impact 1x), aggregate P&L
 | E 24/7 continuous | 75% | 3193772.74 | 2729763.54 | 1801745.14 |
 | E 24/7 continuous | 80% | 2042285.36 | 1525810.39 | 492860.46 |
 | E 24/7 continuous | 85% | 1187069.06 | 1012929.06 | 664649.06 |
+
+### Discount sweep
+
+The grid ran the facility at all 3 swept discounts (200, 300, 500 bp): 8610 facility runs in total over 85 scenarios, 5 lltvBoost levels and 7 capacity levels (200 bp: 2870 runs, 300 bp: 2870 runs, 500 bp: 2870 runs); D+coverage replays the capped book where its gate is closed, on top of these. The table shows D at lltvBoost 60% and capacity 25%, aggregated over every scenario; provider P&L includes the commitment fees, in USD, at 0, 50, 150 bp hedging (D-109).
+
+| Discount (bp) | D fills | Borrower cost per $ repaid (bp) | Cost incl. fees (bp) | Provider P&L 0 bp hedging | Provider P&L 50 bp hedging | Provider P&L 150 bp hedging |
+| --- | --- | --- | --- | --- | --- | --- |
+| 200 | 262 | 204 | 208 | 767466.27 | 624332.76 | 338065.72 |
+| 300 | 262 | 309 | 313 | 1080435.03 | 935385.47 | 645286.33 |
+| 500 | 262 | 526 | 530 | 1753270.02 | 1604109.85 | 1305789.51 |
 
 ## 5. Coverage and residual risk
 
@@ -609,12 +672,12 @@ Residual risk of existing boost positions (FR-COV-09): the gate limits new risk 
 
 | lltvBoost | Capacity | Stress | Scenarios below the minimum | Bad debt (USD) | Unresolved exposure (USD-h) | Worst LTV at the open (bp) | D+coverage bad debt (USD) | D+coverage unresolved exposure (USD-h) | D+coverage worst LTV at the open (bp) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 60% | 5% | calibrated | 82 | 0.00 | 1400298125.00 | 6902 | 0.00 | 1400298125.00 | 6902 |
-| 60% | 5% | 15% | 82 | 0.00 | 1400298125.00 | 6902 | 0.00 | 1400298125.00 | 6902 |
-| 60% | 10% | calibrated | 82 | 0.00 | 589131875.00 | 6679 | 0.00 | 589131875.00 | 6679 |
-| 60% | 10% | 15% | 82 | 0.00 | 589131875.00 | 6679 | 0.00 | 589131875.00 | 6679 |
-| 60% | 25% | calibrated | 71 | 0.00 | 297410819.69 | 6355 | 0.00 | 297410819.69 | 6355 |
-| 60% | 25% | 15% | 82 | 0.00 | 457550819.69 | 6355 | 0.00 | 457550819.69 | 6355 |
+| 60% | 5% | calibrated | 82 | 0.00 | 1095738125.00 | 6902 | 0.00 | 1095738125.00 | 6902 |
+| 60% | 5% | 15% | 82 | 0.00 | 1095738125.00 | 6902 | 0.00 | 1095738125.00 | 6902 |
+| 60% | 10% | calibrated | 82 | 0.00 | 152044375.00 | 6679 | 0.00 | 152044375.00 | 6679 |
+| 60% | 10% | 15% | 82 | 0.00 | 152044375.00 | 6679 | 0.00 | 152044375.00 | 6679 |
+| 60% | 25% | calibrated | 71 | 0.00 | 18968319.69 | 6138 | 0.00 | 18968319.69 | 6138 |
+| 60% | 25% | 15% | 82 | 0.00 | 18968319.69 | 6138 | 0.00 | 18968319.69 | 6138 |
 | 60% | 50% | calibrated | 0 | - | - | - | - | - | - |
 | 60% | 50% | 15% | 0 | - | - | - | - | - | - |
 | 60% | 75% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
@@ -623,13 +686,13 @@ Residual risk of existing boost positions (FR-COV-09): the gate limits new risk 
 | 60% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 60% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 60% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
-| 70% | 5% | calibrated | 82 | 0.00 | 1736939800.00 | 8625 | 0.00 | 0.00 | 0 |
-| 70% | 5% | 15% | 82 | 0.00 | 1736939800.00 | 8625 | 0.00 | 0.00 | 0 |
-| 70% | 10% | calibrated | 82 | 0.00 | 777856035.90 | 7793 | 0.00 | 0.00 | 0 |
-| 70% | 10% | 15% | 82 | 0.00 | 777856035.90 | 7793 | 0.00 | 0.00 | 0 |
-| 70% | 25% | calibrated | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
-| 70% | 25% | 15% | 82 | 0.00 | 562329366.03 | 7414 | 0.00 | 0.00 | 0 |
-| 70% | 50% | calibrated | 71 | 0.00 | 375499366.03 | 7414 | 0.00 | 0.00 | 0 |
+| 70% | 5% | calibrated | 82 | 0.00 | 1381632300.00 | 8625 | 0.00 | 0.00 | 0 |
+| 70% | 5% | 15% | 82 | 0.00 | 1381632300.00 | 8625 | 0.00 | 0.00 | 0 |
+| 70% | 10% | calibrated | 82 | 0.00 | 267696035.90 | 7793 | 0.00 | 0.00 | 0 |
+| 70% | 10% | 15% | 82 | 0.00 | 267696035.90 | 7793 | 0.00 | 0.00 | 0 |
+| 70% | 25% | calibrated | 82 | 0.00 | 50139366.03 | 7254 | 0.00 | 0.00 | 0 |
+| 70% | 25% | 15% | 82 | 0.00 | 50139366.03 | 7254 | 0.00 | 0.00 | 0 |
+| 70% | 50% | calibrated | 71 | 0.00 | 50139366.03 | 7254 | 0.00 | 0.00 | 0 |
 | 70% | 50% | 15% | 0 | - | - | - | - | - | - |
 | 70% | 75% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 70% | 75% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
@@ -637,44 +700,44 @@ Residual risk of existing boost positions (FR-COV-09): the gate limits new risk 
 | 70% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 70% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 70% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
-| 75% | 5% | calibrated | 82 | 0.00 | 1973115600.00 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 5% | 15% | 82 | 0.00 | 1973115600.00 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 10% | calibrated | 82 | 0.00 | 1032466226.12 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 10% | 15% | 82 | 0.00 | 1032466226.12 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 25% | calibrated | 82 | 0.00 | 625418747.20 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 25% | 15% | 82 | 0.00 | 625418747.20 | 9375 | 0.00 | 0.00 | 0 |
-| 75% | 50% | calibrated | 71 | 0.00 | 424940747.20 | 7944 | 0.00 | 0.00 | 0 |
-| 75% | 50% | 15% | 82 | 0.00 | 625115747.20 | 7944 | 0.00 | 0.00 | 0 |
-| 75% | 75% (capital-heavy) | calibrated | 38 | 0.00 | 274241997.20 | 7944 | 0.00 | 0.00 | 0 |
+| 75% | 5% | calibrated | 82 | 0.00 | 1592428100.00 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 5% | 15% | 82 | 0.00 | 1592428100.00 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 10% | calibrated | 82 | 0.00 | 477298726.12 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 10% | 15% | 82 | 0.00 | 477298726.12 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 25% | calibrated | 82 | 0.00 | 64554997.20 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 25% | 15% | 82 | 0.00 | 64554997.20 | 9375 | 0.00 | 0.00 | 0 |
+| 75% | 50% | calibrated | 71 | 0.00 | 64251997.20 | 7812 | 0.00 | 0.00 | 0 |
+| 75% | 50% | 15% | 82 | 0.00 | 64251997.20 | 7812 | 0.00 | 0.00 | 0 |
+| 75% | 75% (capital-heavy) | calibrated | 38 | 0.00 | 64251997.20 | 7812 | 0.00 | 0.00 | 0 |
 | 75% | 75% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 75% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 75% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 75% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 75% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
-| 80% | 5% | calibrated | 82 | 0.00 | 2383662549.67 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 5% | 15% | 82 | 0.00 | 2383662549.67 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 10% | calibrated | 82 | 0.00 | 1608739427.02 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 10% | 15% | 82 | 0.00 | 1608739427.02 | 10000 | 0.00 | 0.00 | 0 |
-| 80% | 25% | calibrated | 82 | 0.00 | 918213066.97 | 10427 | 0.00 | 0.00 | 0 |
-| 80% | 25% | 15% | 82 | 0.00 | 918213066.97 | 10427 | 0.00 | 0.00 | 0 |
-| 80% | 50% | calibrated | 82 | 367.50 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
-| 80% | 50% | 15% | 82 | 367.50 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
-| 80% | 75% (capital-heavy) | calibrated | 71 | 0.00 | 661536337.55 | 8473 | 0.00 | 0.00 | 0 |
-| 80% | 75% (capital-heavy) | 15% | 82 | 320.00 | 902057661.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 5% | calibrated | 82 | 0.00 | 1977595049.67 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 5% | 15% | 82 | 0.00 | 1977595049.67 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 10% | calibrated | 82 | 0.00 | 1031045519.88 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 10% | 15% | 82 | 0.00 | 1031045519.88 | 10000 | 0.00 | 0.00 | 0 |
+| 80% | 25% | calibrated | 82 | 0.00 | 319914316.97 | 10427 | 0.00 | 0.00 | 0 |
+| 80% | 25% | 15% | 82 | 0.00 | 319914316.97 | 10427 | 0.00 | 0.00 | 0 |
+| 80% | 50% | calibrated | 82 | 367.50 | 303758911.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 50% | 15% | 82 | 367.50 | 303758911.46 | 9687 | 0.00 | 0.00 | 0 |
+| 80% | 75% (capital-heavy) | calibrated | 71 | 0.00 | 276757587.55 | 8370 | 0.00 | 0.00 | 0 |
+| 80% | 75% (capital-heavy) | 15% | 82 | 320.00 | 303758911.46 | 9687 | 0.00 | 0.00 | 0 |
 | 80% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 80% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 80% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 80% | 150% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
-| 85% | 5% | calibrated | 82 | 0.00 | 2896133035.72 | 13125 | 0.00 | 0.00 | 0 |
-| 85% | 5% | 15% | 82 | 0.00 | 2896133035.72 | 13125 | 0.00 | 0.00 | 0 |
-| 85% | 10% | calibrated | 82 | 400.00 | 2248410845.36 | 10625 | 0.00 | 0.00 | 0 |
-| 85% | 10% | 15% | 82 | 400.00 | 2248410845.36 | 10625 | 0.00 | 0.00 | 0 |
-| 85% | 25% | calibrated | 82 | 353.33 | 1074197579.42 | 15000 | 0.00 | 0.00 | 0 |
-| 85% | 25% | 15% | 82 | 353.33 | 1074197579.42 | 15000 | 0.00 | 0.00 | 0 |
-| 85% | 50% | calibrated | 82 | 1653.33 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
-| 85% | 50% | 15% | 82 | 1653.33 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
-| 85% | 75% (capital-heavy) | calibrated | 82 | 1560.00 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
-| 85% | 75% (capital-heavy) | 15% | 82 | 1560.00 | 973810601.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 5% | calibrated | 82 | 0.00 | 2464685535.72 | 13125 | 0.00 | 0.00 | 0 |
+| 85% | 5% | 15% | 82 | 0.00 | 2464685535.72 | 13125 | 0.00 | 0.00 | 0 |
+| 85% | 10% | calibrated | 82 | 400.00 | 1677826320.54 | 10625 | 0.00 | 0.00 | 0 |
+| 85% | 10% | 15% | 82 | 400.00 | 1677826320.54 | 10625 | 0.00 | 0.00 | 0 |
+| 85% | 25% | calibrated | 82 | 353.33 | 438463829.42 | 15000 | 0.00 | 0.00 | 0 |
+| 85% | 25% | 15% | 82 | 353.33 | 438463829.42 | 15000 | 0.00 | 0.00 | 0 |
+| 85% | 50% | calibrated | 82 | 1653.33 | 338076851.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 50% | 15% | 82 | 1653.33 | 338076851.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 75% (capital-heavy) | calibrated | 82 | 1560.00 | 338076851.62 | 9687 | 0.00 | 0.00 | 0 |
+| 85% | 75% (capital-heavy) | 15% | 82 | 1560.00 | 338076851.62 | 9687 | 0.00 | 0.00 | 0 |
 | 85% | 100% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
 | 85% | 100% (capital-heavy) | 15% | 0 | - | - | - | - | - | - |
 | 85% | 150% (capital-heavy) | calibrated | 0 | - | - | - | - | - | - |
@@ -706,10 +769,10 @@ Sensitivity, worst case (cap at its D-106 maximum): the lowest swept capacity at
 
 Figures of the qualifying cells (provider P&L in USD, aggregated over every scenario; borrower cost and A's bonus in bp):
 
-- lltvBoost 70%, calibrated stress: capacity 75% (capital-heavy) at 200 bp discount; borrower cost including fees 215 bp against A's bonus 989 bp; provider P&L 0 bp 1369608.89, 50 bp 1168667.27, 150 bp 766784.02; excluding fees (50 bp) 619228.27; worst scenario 44.36 (moderate_shock); marks: -
-- lltvBoost 70%, 15% stress: capacity 50% at 200 bp discount; borrower cost including fees 211 bp against A's bonus 989 bp; provider P&L 0 bp 1186484.46, 50 bp 985540.72, 150 bp 583653.26; excluding fees (50 bp) 619239.72; worst scenario 41.36 (moderate_shock); marks: -
-- lltvBoost 75%, calibrated stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 218 bp against A's bonus 810 bp; provider P&L 0 bp 1723887.08, 50 bp 1481016.11, 150 bp 995274.17; excluding fees (50 bp) 748439.11; worst scenario 53.45 (moderate_shock); marks: -
-- lltvBoost 75%, 15% stress: capacity 75% (capital-heavy) at 200 bp discount; borrower cost including fees 214 bp against A's bonus 810 bp; provider P&L 0 bp 1540749.08, 50 bp 1297878.11, 150 bp 812136.17; excluding fees (50 bp) 748439.11; worst scenario 50.45 (moderate_shock); marks: -
+- lltvBoost 70%, calibrated stress: capacity 75% (capital-heavy) at 200 bp discount; borrower cost including fees 215 bp against A's bonus 989 bp; provider P&L 0 bp 1420595.95, 50 bp 1207162.50, 150 bp 780295.59; excluding fees (50 bp) 657723.50; worst scenario 44.36 (moderate_shock); marks: -
+- lltvBoost 70%, 15% stress: capacity 50% at 200 bp discount; borrower cost including fees 211 bp against A's bonus 989 bp; provider P&L 0 bp 1237471.52, 50 bp 1024035.96, 150 bp 597164.83; excluding fees (50 bp) 657734.96; worst scenario 41.36 (moderate_shock); marks: -
+- lltvBoost 75%, calibrated stress: capacity 100% (capital-heavy) at 200 bp discount; borrower cost including fees 218 bp against A's bonus 810 bp; provider P&L 0 bp 1783895.66, 50 bp 1526322.59, 150 bp 1011176.44; excluding fees (50 bp) 793745.59; worst scenario 53.45 (moderate_shock); marks: -
+- lltvBoost 75%, 15% stress: capacity 75% (capital-heavy) at 200 bp discount; borrower cost including fees 214 bp against A's bonus 810 bp; provider P&L 0 bp 1600757.66, 50 bp 1343184.59, 150 bp 828038.44; excluding fees (50 bp) 793745.59; worst scenario 50.45 (moderate_shock); marks: -
 
 Share of scenarios in which the gate opened (coverage at or above the minimum at the window start), per capacity level, stress level and lltvBoost:
 
@@ -735,14 +798,14 @@ For each capacity level and stress level, the highest lltvBoost at which the cov
 | 10% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
 | 25% | calibrated | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
 | 25% | 15% | not achievable: coverage gate never opened | - | - | - | - | - | - | - | - | - |
-| 50% | calibrated | 60% | 200 | 1363 | 213 | 911516.59 | 777938.77 | 510783.13 | 411637.77 | 29.73 (moderate_shock) | - |
-| 50% | 15% | 70% | 200 | 989 | 211 | 1186484.46 | 985540.72 | 583653.26 | 619239.72 | 41.36 (moderate_shock) | - |
-| 75% (capital-heavy) | calibrated | 70% | 200 | 989 | 215 | 1369608.89 | 1168667.27 | 766784.02 | 619228.27 | 44.36 (moderate_shock) | - |
-| 75% (capital-heavy) | 15% | 75% | 200 | 810 | 214 | 1540749.08 | 1297878.11 | 812136.17 | 748439.11 | 50.45 (moderate_shock) | - |
-| 100% (capital-heavy) | calibrated | 75% | 200 | 810 | 218 | 1723887.08 | 1481016.11 | 995274.17 | 748439.11 | 53.45 (moderate_shock) | - |
-| 100% (capital-heavy) | 15% | 75% | 200 | 810 | 218 | 1723887.08 | 1481016.11 | 995274.17 | 748439.11 | 53.45 (moderate_shock) | - |
-| 150% (capital-heavy) | calibrated | 75% | 200 | 810 | 225 | 2090163.08 | 1847292.11 | 1361550.17 | 748439.11 | 59.45 (moderate_shock) | - |
-| 150% (capital-heavy) | 15% | 75% | 200 | 810 | 225 | 2090163.08 | 1847292.11 | 1361550.17 | 748439.11 | 59.45 (moderate_shock) | - |
+| 50% | calibrated | 60% | 200 | 1363 | 213 | 946606.91 | 804431.96 | 520082.06 | 438130.96 | 29.73 (moderate_shock) | - |
+| 50% | 15% | 70% | 200 | 989 | 211 | 1237471.52 | 1024035.96 | 597164.83 | 657734.96 | 41.36 (moderate_shock) | - |
+| 75% (capital-heavy) | calibrated | 70% | 200 | 989 | 215 | 1420595.95 | 1207162.50 | 780295.59 | 657723.50 | 44.36 (moderate_shock) | - |
+| 75% (capital-heavy) | 15% | 75% | 200 | 810 | 214 | 1600757.66 | 1343184.59 | 828038.44 | 793745.59 | 50.45 (moderate_shock) | - |
+| 100% (capital-heavy) | calibrated | 75% | 200 | 810 | 218 | 1783895.66 | 1526322.59 | 1011176.44 | 793745.59 | 53.45 (moderate_shock) | - |
+| 100% (capital-heavy) | 15% | 75% | 200 | 810 | 218 | 1783895.66 | 1526322.59 | 1011176.44 | 793745.59 | 53.45 (moderate_shock) | - |
+| 150% (capital-heavy) | calibrated | 75% | 200 | 810 | 225 | 2150171.66 | 1892598.59 | 1377452.44 | 793745.59 | 59.45 (moderate_shock) | - |
+| 150% (capital-heavy) | 15% | 75% | 200 | 810 | 225 | 2150171.66 | 1892598.59 | 1377452.44 | 793745.59 | 59.45 (moderate_shock) | - |
 
 Why each cell qualifies or not, per discount (gate = the coverage gate did not open in every scenario, with the number of scenarios where it did; bad debt = bad debt in some scenario; P&L = aggregate provider P&L at 50 bp not positive; cost = borrower cost including fees not below A's bonus):
 
@@ -819,7 +882,7 @@ Why each cell qualifies or not, per discount (gate = the coverage gate did not o
 
 ### Analytic vs simulated required capacity
 
-Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = 1000 bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - 500 bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series agree because both are computed on the same bucketed book (the stress sale of each bucket is the same formula, rounded up per position and per bucket), so a difference can only come from that rounding; the comparison checks the integration of the formula over the book, not an independent model of it.
+Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = 1000 bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - 500 bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series are close but not identical, and the difference has two sources (D-140): the simulated series sizes each actual position, whose token quantity is rounded up to the token unit (D-94) and which carries its own LTV from the bucket construction, while the analytic series integrates the formula over the evenly spread book (equal collateral per bucket, LTVs spread evenly between lltvBoost - the spread and lltvBoost). Quantity rounding (always up) and per-position LTVs against the evenly spread book are what separate them; the comparison checks the formula against the position-level simulation, not an independent model of the market.
 
 | LLTV | Stress | Asset | Stress drop (bp) | Analytic required capacity (bp) | Simulated required capacity (bp) | Difference (bp) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -962,18 +1025,18 @@ What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 96
 
 ## Comparison
 
-Positions are stylized (not measured): the totals below replay a stylized book (positions.yaml placeholders spread over LTV buckets), so they compare mechanisms, not markets. Totals over the 32 weekends and shocks on which all six strategies run (real weekends with a perp-reconstructed reference, and both synthetic shocks), at multiplier 1x. Bad debt, fill count, fill volume (USD: seized value at the reference price for the baselines, quantity times fill price for D), borrower loss, provider P&L, unresolved and unresolved exposure are sums; borrower loss per $ repaid is the total loss over the total debt repaid; average discount is the mean over the runs; peak queue and time to resolution are the maximum; highest LTV with zero bad debt is the minimum, the level safe on every run.
+Positions are stylized (not measured): the totals below replay a stylized book (positions.yaml placeholders spread over LTV buckets), so they compare mechanisms, not markets. Totals over the 32 weekends and shocks on which all six strategies run (real weekends with a perp-reconstructed reference, and both synthetic shocks), at multiplier 1x. Bad debt, fill count, fill volume (USD: seized value at the reference price for the baselines, quantity times fill price for D), borrower loss, provider P&L, unresolved and unresolved exposure are sums; borrower loss per $ repaid is the total loss over the total debt repaid; average discount is the mean over the runs; peak queue and time to resolution are the maximum.
 
 Borrower loss is the liquidation penalty (seized value minus debt repaid) for A, A-partial, C, E and D (D: the discount paid to the provider). Impact slippage is the liquidator's cost there and decides only whether the liquidator acts. Baseline B sells into the market on the borrower's behalf, so B's borrower loss also carries its slippage (D-94). Unresolved exposure is the debt of every position still above its LLTV at the Monday open, times the hours from when it first became liquidatable to the open (D-97).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 58 | 24961339.70 | 641 | 6 | 5999 | 2992339.70 | 1362 | 1943151.86 | 89h0m0s | 42 | 340300000.00 |
-| A-partial restore-to-target | 0.00 | 95 | 13221336.32 | 1091 | 6 | 5999 | 1585161.45 | 1362 | 1518038.60 | 89h0m0s | 5 | 36720000.00 |
-| B blocked until open | 0.00 | 80 | 43309743.95 | 1016 | 5 | 5999 | 5258039.18 | 1379 | 5128448.71 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 31 | 15499132.00 | 449 | 6 | 5999 | 1859132.00 | 1363 | 1216454.35 | 52h0m0s | 27 | 280136250.00 |
-| D facility | 0.00 | 98 | 9359204.58 | 395 | 4 | 5999 | 492351.91 | 526 | 492351.91 | 71h0m0s | 17 | 438582500.00 |
-| E 24/7 continuous | 0.00 | 64 | 27665733.70 | 679 | 5 | 5999 | 3316733.70 | 1362 | 2138426.96 | 83h0m0s | 48 | 1091793125.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 58 | 24961339.70 | 641 | 6 | 2992339.70 | 1362 | 1943151.86 | 89h0m0s | 42 | 340300000.00 |
+| A-partial restore-to-target | 0.00 | 95 | 13221336.32 | 1091 | 6 | 1585161.45 | 1362 | 1518038.60 | 89h0m0s | 5 | 36720000.00 |
+| B blocked until open | 0.00 | 80 | 43309743.95 | 1016 | 5 | 5258039.18 | 1379 | 5128448.71 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 31 | 15499132.00 | 449 | 6 | 1859132.00 | 1363 | 1216454.35 | 52h0m0s | 27 | 280136250.00 |
+| D facility | 0.00 | 113 | 11151004.24 | 488 | 0 | 586657.16 | 526 | 586657.16 | 95h0m0s | 4 | 0.00 |
+| E 24/7 continuous | 0.00 | 64 | 27665733.70 | 679 | 5 | 3316733.70 | 1362 | 2138426.96 | 83h0m0s | 48 | 1091793125.00 |
 
 ## Impact sweep
 
@@ -985,9 +1048,9 @@ Borrower loss (USD)
 
 | Multiplier | A frozen feed | A-partial restore-to-target | B blocked until open | C static LTV cap | D facility | E 24/7 continuous |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.5x | 3766523.70 | 1585161.45 | 5224180.85 | 2251676.00 | 492351.91 | 4090917.70 |
-| 1x | 2992339.70 | 1585161.45 | 5258039.18 | 1859132.00 | 492351.91 | 3316733.70 |
-| 2x | 2992339.70 | 1585161.45 | 5322834.41 | 1859132.00 | 492351.91 | 3316733.70 |
+| 0.5x | 3766523.70 | 1585161.45 | 5224180.85 | 2251676.00 | 586657.16 | 4090917.70 |
+| 1x | 2992339.70 | 1585161.45 | 5258039.18 | 1859132.00 | 586657.16 | 3316733.70 |
+| 2x | 2992339.70 | 1585161.45 | 5322834.41 | 1859132.00 | 586657.16 | 3316733.70 |
 
 Bad debt (USD)
 
@@ -1001,9 +1064,9 @@ Provider P&L (USD)
 
 | Multiplier | A frozen feed | A-partial restore-to-target | B blocked until open | C static LTV cap | D facility | E 24/7 continuous |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.5x | 2783062.29 | 1552118.04 | 5162307.04 | 1697684.29 | 492351.91 | 3042908.77 |
-| 1x | 1943151.86 | 1518038.60 | 5128448.71 | 1216454.35 | 492351.91 | 2138426.96 |
-| 2x | 893964.03 | 1450915.74 | 5063653.48 | 573776.71 | 492351.91 | 960120.22 |
+| 0.5x | 2783062.29 | 1552118.04 | 5162307.04 | 1697684.29 | 586657.16 | 3042908.77 |
+| 1x | 1943151.86 | 1518038.60 | 5128448.71 | 1216454.35 | 586657.16 | 2138426.96 |
+| 2x | 893964.03 | 1450915.74 | 5063653.48 | 573776.71 | 586657.16 | 960120.22 |
 
 ## Liquidity cliff
 
@@ -1035,9 +1098,9 @@ The hedging cost is a sweep, not a single number: 0, 50 and 150 bp of the seized
 
 | Hedging cost | A frozen feed | A-partial restore-to-target | B blocked until open | C static LTV cap | D facility | E 24/7 continuous |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 bp | 1943151.86 | 1518038.60 | 5128448.71 | 1216454.35 | 492351.91 | 2138426.96 |
-| 50 bp | 1818345.16 | 1451931.91 | 4911899.99 | 1138958.69 | 445555.89 | 2000098.29 |
-| 150 bp | 1568731.77 | 1319718.55 | 4478802.55 | 983967.37 | 351963.84 | 1723440.95 |
+| 0 bp | 1943151.86 | 1518038.60 | 5128448.71 | 1216454.35 | 586657.16 | 2138426.96 |
+| 50 bp | 1818345.16 | 1451931.91 | 4911899.99 | 1138958.69 | 530902.14 | 2000098.29 |
+| 150 bp | 1568731.77 | 1319718.55 | 4478802.55 | 983967.37 | 419392.09 | 1723440.95 |
 
 ## LTV sensitivity
 
@@ -1055,9 +1118,9 @@ Borrower loss (USD)
 
 | Start LTV (bp) | A frozen feed | A-partial restore-to-target | B blocked until open | C static LTV cap | D facility | E 24/7 continuous |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3000 | 1635600.00 | 995858.37 | 3869782.25 | 1210344.00 | 289704.27 | 1850272.50 |
-| 5000 | 2989740.50 | 1584068.61 | 5255439.98 | 1859132.00 | 491909.62 | 3314134.50 |
-| 7000 | 8178000.00 | 4979291.86 | 19348911.27 | 6051720.00 | 1422785.52 | 8750460.00 |
+| 3000 | 1635600.00 | 995858.37 | 3869782.25 | 1210344.00 | 364698.57 | 1850272.50 |
+| 5000 | 2989740.50 | 1584068.61 | 5255439.98 | 1859132.00 | 586214.86 | 3314134.50 |
+| 7000 | 8178000.00 | 4979291.86 | 19348911.27 | 6051720.00 | 1808035.14 | 8750460.00 |
 
 ## LLTV sweep
 
@@ -1409,14 +1472,14 @@ The path runs 16 candles of 4h from 2025-11-28T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 20973750.00 |
-| A-partial restore-to-target | 0.00 | 3 | 387404.29 | 1199 | 3 | 5999 | 46469.42 | 1362 | 46120.75 | 58h0m0s | 1 | 7560000.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 68h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 524370.34 | 500 | 0 | 5999 | 27598.43 | 526 | 27598.43 | 64h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 20973750.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 20973750.00 |
+| A-partial restore-to-target | 0.00 | 3 | 387404.29 | 1199 | 3 | 46469.42 | 1362 | 46120.75 | 58h0m0s | 1 | 7560000.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 68h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 524370.34 | 500 | 0 | 27598.43 | 526 | 27598.43 | 64h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 20973750.00 |
 
 ### Real weekend MSTR 2025-11-28
 
@@ -1430,14 +1493,14 @@ This closure has no perp-reconstructed reference (it predates the perp listing);
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 68h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - | - |
-| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - | - |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 68h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - |
+| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - |
 
 ### Real weekend COIN 2026-01-16
 
@@ -1453,14 +1516,14 @@ The path runs 21 candles of 4h from 2026-01-17T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 38250000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 519287.67 | 1199 | 2 | 5999 | 62288.92 | 1362 | 61821.57 | 87h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 38250000.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 4 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 84150000.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 84150000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 38250000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 519287.67 | 1199 | 2 | 62288.92 | 1362 | 61821.57 | 87h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 38250000.00 |
+| D facility | 0.00 | 4 | 399501.54 | 500 | 0 | 21026.39 | 526 | 21026.39 | 93h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 84150000.00 |
 
 ### Real weekend META 2026-01-16
 
@@ -1476,14 +1539,14 @@ The path runs 21 candles of 4h from 2026-01-17T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 18000000.00 |
-| A-partial restore-to-target | 0.00 | 1 | 126481.42 | 1199 | 1 | 5999 | 15171.53 | 1362 | 14943.87 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 5999 | 66405.76 | 1383 | 64442.23 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 18000000.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 1 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 30000000.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 41520000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 18000000.00 |
+| A-partial restore-to-target | 0.00 | 1 | 126481.42 | 1199 | 1 | 15171.53 | 1362 | 14943.87 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 66405.76 | 1383 | 64442.23 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 18000000.00 |
+| D facility | 0.00 | 1 | 96263.60 | 500 | 0 | 5066.50 | 526 | 5066.50 | 33h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 41520000.00 |
 
 ### Real weekend MSTR 2026-01-16
 
@@ -1499,14 +1562,14 @@ The path runs 21 candles of 4h from 2026-01-17T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 83h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 449080.15 | 1199 | 2 | 5999 | 53867.48 | 1362 | 53104.05 | 83h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 4 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 47652500.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 83h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 83h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 449080.15 | 1199 | 2 | 53867.48 | 1362 | 53104.05 | 83h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 346544.78 | 500 | 0 | 18239.19 | 526 | 18239.19 | 89h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 83h0m0s | 0 | 0.00 |
 
 ### Real weekend NVDA 2026-01-16
 
@@ -1522,14 +1585,14 @@ The path runs 21 candles of 4h from 2026-01-17T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 36000000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 421100.90 | 1199 | 2 | 5999 | 50511.35 | 1362 | 47722.37 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 36000000.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 2 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 116220000.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 15h0m0s | 1 | 71520000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 36000000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 421100.90 | 1199 | 2 | 50511.35 | 1362 | 47722.37 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 36000000.00 |
+| D facility | 0.00 | 2 | 310208.94 | 500 | 0 | 16326.78 | 526 | 16326.78 | 21h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 15h0m0s | 1 | 71520000.00 |
 
 ### Real weekend TSLA 2026-01-16
 
@@ -1545,14 +1608,14 @@ The path runs 21 candles of 4h from 2026-01-17T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 54000000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 565710.84 | 1199 | 2 | 5999 | 67857.42 | 1362 | 62087.17 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 54000000.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 2 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 160140000.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 15h0m0s | 1 | 107280000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 54000000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 565710.84 | 1199 | 2 | 67857.42 | 1362 | 62087.17 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 54000000.00 |
+| D facility | 0.00 | 2 | 403851.51 | 500 | 0 | 21255.34 | 526 | 21255.34 | 17h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 15h0m0s | 1 | 107280000.00 |
 
 ### Real weekend COIN 2026-01-30
 
@@ -1568,14 +1631,14 @@ The path runs 15 candles of 4h from 2026-01-31T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 3 | 397726.61 | 1199 | 2 | 5999 | 47707.59 | 1362 | 47349.63 | 55h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 4 | 404299.41 | 500 | 0 | 5999 | 21278.91 | 526 | 21278.91 | 29h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 63750000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 3 | 397726.61 | 1199 | 2 | 47707.59 | 1362 | 47349.63 | 55h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 4 | 404299.41 | 500 | 0 | 21278.91 | 526 | 21278.91 | 29h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 63750000.00 |
 
 ### Real weekend META 2026-01-30
 
@@ -1591,14 +1654,14 @@ The path runs 15 candles of 4h from 2026-01-31T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
-| A-partial restore-to-target | 0.00 | 1 | 141995.75 | 1199 | 1 | 5999 | 17032.49 | 1362 | 16776.90 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 5999 | 66405.76 | 1383 | 64442.23 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
-| D facility | 0.00 | 1 | 97844.03 | 500 | 0 | 5999 | 5149.68 | 526 | 5149.68 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 30000000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
+| A-partial restore-to-target | 0.00 | 1 | 141995.75 | 1199 | 1 | 17032.49 | 1362 | 16776.90 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 66405.76 | 1383 | 64442.23 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
+| D facility | 0.00 | 1 | 97844.03 | 500 | 0 | 5149.68 | 526 | 5149.68 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 30000000.00 |
 
 ### Real weekend MSTR 2026-01-30
 
@@ -1614,14 +1677,14 @@ The path runs 15 candles of 4h from 2026-01-31T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 6 | 2744164.50 | 1199 | 6 | 5999 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 6 | 943182.90 | 1199 | 6 | 5999 | 113135.46 | 1362 | 96366.21 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 6 | 2744164.50 | 1199 | 6 | 5999 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 6 | 532525.25 | 500 | 0 | 5999 | 28027.64 | 526 | 28027.64 | 33h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 6 | 2744164.50 | 1199 | 2 | 5999 | 329164.50 | 1363 | 198543.40 | 47h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 6 | 2744164.50 | 1199 | 6 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 6 | 943182.90 | 1199 | 6 | 113135.46 | 1362 | 96366.21 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 6 | 2744164.50 | 1199 | 6 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 6 | 532525.25 | 500 | 0 | 28027.64 | 526 | 28027.64 | 33h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 6 | 2744164.50 | 1199 | 2 | 329164.50 | 1363 | 198543.40 | 47h0m0s | 0 | 0.00 |
 
 ### Real weekend NVDA 2026-01-30
 
@@ -1637,14 +1700,14 @@ The path runs 15 candles of 4h from 2026-01-31T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 450552.55 | 1199 | 2 | 5999 | 54044.10 | 1362 | 51060.05 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 2 | 325275.46 | 500 | 0 | 5999 | 17119.76 | 526 | 17119.76 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 3h0m0s | 1 | 60000000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 450552.55 | 1199 | 2 | 54044.10 | 1362 | 51060.05 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 2 | 325275.46 | 500 | 0 | 17119.76 | 526 | 17119.76 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 3h0m0s | 1 | 60000000.00 |
 
 ### Real weekend TSLA 2026-01-30
 
@@ -1660,14 +1723,14 @@ The path runs 15 candles of 4h from 2026-01-31T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 563122.37 | 1199 | 2 | 5999 | 67546.93 | 1362 | 61803.08 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 2 | 408393.39 | 500 | 0 | 5999 | 21494.38 | 526 | 21494.38 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 3h0m0s | 1 | 90000000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 563122.37 | 1199 | 2 | 67546.93 | 1362 | 61803.08 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 52h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 2 | 408393.39 | 500 | 0 | 21494.38 | 526 | 21494.38 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 3h0m0s | 1 | 90000000.00 |
 
 ### Real weekend COIN 2026-02-06
 
@@ -1683,14 +1746,14 @@ The path runs 15 candles of 4h from 2026-02-07T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 2550000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 331311.00 | 1199 | 2 | 5999 | 39740.99 | 1362 | 39442.81 | 63h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 244103.45 | 500 | 0 | 5999 | 12847.55 | 526 | 12847.55 | 17h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 55590000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 2550000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 331311.00 | 1199 | 2 | 39740.99 | 1362 | 39442.81 | 63h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 244103.45 | 500 | 0 | 12847.55 | 526 | 12847.55 | 17h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 55590000.00 |
 
 ### Real weekend MSTR 2026-02-06
 
@@ -1706,14 +1769,14 @@ The path runs 15 candles of 4h from 2026-02-07T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 63h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 460779.57 | 1199 | 2 | 5999 | 55270.84 | 1362 | 54487.51 | 63h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 378538.17 | 500 | 0 | 5999 | 19923.06 | 526 | 19923.06 | 69h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 63h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 63h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 460779.57 | 1199 | 2 | 55270.84 | 1362 | 54487.51 | 63h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 378538.17 | 500 | 0 | 19923.06 | 526 | 19923.06 | 69h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 63h0m0s | 0 | 0.00 |
 
 ### Real weekend COIN 2026-03-06
 
@@ -1729,14 +1792,14 @@ The path runs 15 candles of 4h from 2026-03-07T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
-| A-partial restore-to-target | 0.00 | 3 | 366982.62 | 1199 | 3 | 5999 | 44019.82 | 1362 | 43689.54 | 51h0m0s | 1 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
-| D facility | 0.00 | 4 | 415859.22 | 500 | 0 | 5999 | 21887.32 | 526 | 21887.32 | 57h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
+| A-partial restore-to-target | 0.00 | 3 | 366982.62 | 1199 | 3 | 44019.82 | 1362 | 43689.54 | 51h0m0s | 1 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
+| D facility | 0.00 | 4 | 415859.22 | 500 | 0 | 21887.32 | 526 | 21887.32 | 57h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
 
 ### Real weekend MSTR 2026-03-06
 
@@ -1752,14 +1815,14 @@ The path runs 15 candles of 4h from 2026-03-07T00:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 519756.75 | 1199 | 4 | 5999 | 62345.19 | 1362 | 61461.60 | 51h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 340723.47 | 500 | 0 | 5999 | 17932.81 | 526 | 17932.81 | 57h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 519756.75 | 1199 | 4 | 62345.19 | 1362 | 61461.60 | 51h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 340723.47 | 500 | 0 | 17932.81 | 526 | 17932.81 | 57h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 51h0m0s | 0 | 0.00 |
 
 ### Real weekend COIN 2026-04-17
 
@@ -1775,14 +1838,14 @@ The path runs 16 candles of 4h from 2026-04-17T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 3 | 362652.17 | 1199 | 3 | 5999 | 43500.38 | 1362 | 43174.00 | 52h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| D facility | 0.00 | 4 | 399029.17 | 500 | 0 | 5999 | 21001.53 | 526 | 21001.53 | 58h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 58650000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 3 | 362652.17 | 1199 | 3 | 43500.38 | 1362 | 43174.00 | 52h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| D facility | 0.00 | 4 | 399029.17 | 500 | 0 | 21001.53 | 526 | 21001.53 | 58h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 58650000.00 |
 
 ### Real weekend MSTR 2026-04-17
 
@@ -1798,14 +1861,14 @@ The path runs 16 candles of 4h from 2026-04-17T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 561352.04 | 1199 | 4 | 5999 | 67334.58 | 1362 | 66380.28 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 347775.19 | 500 | 0 | 5999 | 18303.95 | 526 | 18303.95 | 58h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 561352.04 | 1199 | 4 | 67334.58 | 1362 | 66380.28 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 347775.19 | 500 | 0 | 18303.95 | 526 | 18303.95 | 58h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 52h0m0s | 0 | 0.00 |
 
 ### Real weekend COIN 2026-05-15
 
@@ -1821,14 +1884,14 @@ The path runs 65 candles of 1h from 2026-05-15T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 334799.80 | 1199 | 2 | 5999 | 40159.47 | 1362 | 39858.15 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 208919.91 | 500 | 0 | 5999 | 10995.78 | 526 | 10995.78 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 66810000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 334799.80 | 1199 | 2 | 40159.47 | 1362 | 39858.15 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 208919.91 | 500 | 0 | 10995.78 | 526 | 10995.78 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 66810000.00 |
 
 ### Real weekend MSTR 2026-05-15
 
@@ -1844,14 +1907,14 @@ The path runs 65 candles of 1h from 2026-05-15T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 53h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 496836.06 | 1199 | 2 | 5999 | 59595.84 | 1362 | 58751.22 | 53h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 334102.34 | 500 | 0 | 5999 | 17584.33 | 526 | 17584.33 | 59h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 53h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 53h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 496836.06 | 1199 | 2 | 59595.84 | 1362 | 58751.22 | 53h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 334102.34 | 500 | 0 | 17584.33 | 526 | 17584.33 | 59h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 53h0m0s | 0 | 0.00 |
 
 ### Real weekend COIN 2026-05-29
 
@@ -1867,14 +1930,14 @@ The path runs 65 candles of 1h from 2026-05-29T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 11730000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 260234.87 | 1199 | 2 | 5999 | 31215.36 | 1362 | 30981.14 | 54h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 208218.63 | 500 | 0 | 5999 | 10958.87 | 526 | 10958.87 | 7h0m0s | 2 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 65790000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 11730000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 260234.87 | 1199 | 2 | 31215.36 | 1362 | 30981.14 | 54h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 208218.63 | 500 | 0 | 10958.87 | 526 | 10958.87 | 7h0m0s | 2 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 65790000.00 |
 
 ### Real weekend MSTR 2026-05-29
 
@@ -1890,14 +1953,14 @@ The path runs 65 candles of 1h from 2026-05-29T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 65h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 428265.15 | 1199 | 2 | 5999 | 51370.71 | 1362 | 50642.66 | 65h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 339726.21 | 500 | 0 | 5999 | 17880.32 | 526 | 17880.32 | 71h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 65h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 65h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 428265.15 | 1199 | 2 | 51370.71 | 1362 | 50642.66 | 65h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 339726.21 | 500 | 0 | 17880.32 | 526 | 17880.32 | 71h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 65h0m0s | 0 | 0.00 |
 
 ### Real weekend MSTR 2026-07-02
 
@@ -1913,14 +1976,14 @@ The path runs 89 candles of 1h from 2026-07-02T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 89h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 300343.36 | 1199 | 2 | 5999 | 36026.40 | 1362 | 35515.81 | 89h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 89h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 2 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 420000.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 89h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 300343.36 | 1199 | 2 | 36026.40 | 1362 | 35515.81 | 89h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 89h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 235429.26 | 500 | 0 | 12391.01 | 526 | 12391.01 | 95h0m0s | 2 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 0s | 0 | 0.00 |
 
 ### Real weekend COIN 2026-11-06
 
@@ -1936,14 +1999,14 @@ The path runs 262 candles of 15m from 2026-11-06T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 310302.24 | 1199 | 2 | 5999 | 37220.97 | 1362 | 36941.70 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 204346.75 | 500 | 0 | 5999 | 10755.09 | 526 | 10755.09 | 6h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 66810000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 310302.24 | 1199 | 2 | 37220.97 | 1362 | 36941.70 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 204346.75 | 500 | 0 | 10755.09 | 526 | 10755.09 | 6h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 66810000.00 |
 
 ### Real weekend MSTR 2026-11-06
 
@@ -1959,14 +2022,14 @@ The path runs 262 candles of 15m from 2026-11-06T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 57h45m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 475017.72 | 1199 | 2 | 5999 | 56978.71 | 1362 | 56171.18 | 57h45m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 328238.33 | 500 | 0 | 5999 | 17275.70 | 526 | 17275.70 | 63h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 57h45m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 57h45m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 475017.72 | 1199 | 2 | 56978.71 | 1362 | 56171.18 | 57h45m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 328238.33 | 500 | 0 | 17275.70 | 526 | 17275.70 | 63h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 57h45m0s | 0 | 0.00 |
 
 ### Real weekend NVDA 2026-11-06
 
@@ -1982,14 +2045,14 @@ The path runs 262 candles of 15m from 2026-11-06T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 52h15m0s | 2 | 25150000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 886568.94 | 1199 | 2 | 5999 | 106344.58 | 1362 | 102035.16 | 52h15m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 3471396.50 | 1199 | 4 | 5999 | 425074.99 | 1391 | 407718.00 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 4 | 606697.72 | 500 | 0 | 5999 | 31931.45 | 526 | 31931.45 | 58h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 52h15m0s | 2 | 32350000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 52h15m0s | 2 | 25150000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 886568.94 | 1199 | 2 | 106344.58 | 1362 | 102035.16 | 52h15m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 3471396.50 | 1199 | 4 | 425074.99 | 1391 | 407718.00 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 52h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 4 | 606697.72 | 500 | 0 | 31931.45 | 526 | 31931.45 | 58h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 52h15m0s | 2 | 32350000.00 |
 
 ### Real weekend COIN 2026-11-13
 
@@ -2005,14 +2068,14 @@ The path runs 262 candles of 15m from 2026-11-13T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| A-partial restore-to-target | 0.00 | 3 | 415185.00 | 1199 | 3 | 5999 | 49801.73 | 1362 | 49428.07 | 52h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| D facility | 0.00 | 6 | 597950.60 | 500 | 0 | 5999 | 31471.08 | 526 | 31471.08 | 31h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 6 | 113719375.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| A-partial restore-to-target | 0.00 | 3 | 415185.00 | 1199 | 3 | 49801.73 | 1362 | 49428.07 | 52h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| D facility | 0.00 | 6 | 597950.60 | 500 | 0 | 31471.08 | 526 | 31471.08 | 31h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 6 | 113719375.00 |
 
 ### Real weekend MSTR 2026-11-13
 
@@ -2028,14 +2091,14 @@ The path runs 262 candles of 15m from 2026-11-13T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 6 | 2744164.50 | 1199 | 6 | 5999 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 6 | 938271.04 | 1199 | 6 | 5999 | 112546.28 | 1362 | 95844.44 | 52h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 6 | 2744164.50 | 1199 | 6 | 5999 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 8 | 655991.93 | 500 | 0 | 5999 | 34525.89 | 526 | 34525.89 | 31h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 8 | 3579345.00 | 1199 | 2 | 5999 | 429345.00 | 1363 | 267177.94 | 25h15m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 6 | 2744164.50 | 1199 | 6 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 6 | 938271.04 | 1199 | 6 | 112546.28 | 1362 | 95844.44 | 52h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 6 | 2744164.50 | 1199 | 6 | 329164.50 | 1363 | 198543.40 | 52h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 8 | 655991.93 | 500 | 0 | 34525.89 | 526 | 34525.89 | 31h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 8 | 3579345.00 | 1199 | 2 | 429345.00 | 1363 | 267177.94 | 25h15m0s | 0 | 0.00 |
 
 ### Real weekend NVDA 2026-11-13
 
@@ -2051,14 +2114,14 @@ The path runs 262 candles of 15m from 2026-11-13T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 63h30m0s | 2 | 12720000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 791691.48 | 1199 | 2 | 5999 | 94963.96 | 1362 | 92984.73 | 63h30m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 65h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 628088.69 | 500 | 0 | 5999 | 33057.29 | 526 | 33057.29 | 69h30m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 63h30m0s | 2 | 62880000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 63h30m0s | 2 | 12720000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 791691.48 | 1199 | 2 | 94963.96 | 1362 | 92984.73 | 63h30m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 65h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 628088.69 | 500 | 0 | 33057.29 | 526 | 33057.29 | 69h30m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 63h30m0s | 2 | 62880000.00 |
 
 ### Real weekend COIN 2026-11-20
 
@@ -2074,14 +2137,14 @@ The path runs 262 candles of 15m from 2026-11-20T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 419778.04 | 500 | 0 | 5999 | 22093.58 | 526 | 22093.58 | 13h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 419778.04 | 500 | 0 | 22093.58 | 526 | 22093.58 | 13h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 0.00 |
 
 ### Real weekend MSTR 2026-11-20
 
@@ -2097,14 +2160,14 @@ The path runs 262 candles of 15m from 2026-11-20T21:00:00Z; one character per 3 
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 395486.95 | 500 | 0 | 5999 | 20815.10 | 526 | 20815.10 | 13h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 7h15m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 395486.95 | 500 | 0 | 20815.10 | 526 | 20815.10 | 13h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 7h15m0s | 0 | 0.00 |
 
 ### Synthetic shock moderate_shock
 
@@ -2112,14 +2175,14 @@ Window 2026-02-06T15:00:00Z to 2026-02-09T15:00:00Z. Reference price path of TSL
 
 Multiplier 1x, 3 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 3 | 9574.20 | 599 | 3 | 7500 | 574.20 | 638 | 574.20 | 58h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 3 | 3788.94 | 599 | 3 | 7500 | 227.23 | 637 | 227.23 | 58h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 3 | 9574.20 | 599 | 3 | 7500 | 574.20 | 638 | 574.20 | 72h9m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 6000 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 3 | 3174.54 | 300 | 0 | 7500 | 98.18 | 309 | 98.18 | 21h5m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 3 | 9574.20 | 599 | 3 | 7500 | 574.20 | 638 | 574.20 | 21h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 3 | 9574.20 | 599 | 3 | 574.20 | 638 | 574.20 | 58h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 3 | 3788.94 | 599 | 3 | 227.23 | 637 | 227.23 | 58h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 3 | 9574.20 | 599 | 3 | 574.20 | 638 | 574.20 | 72h9m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 3 | 3174.54 | 300 | 0 | 98.18 | 309 | 98.18 | 21h5m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 3 | 9574.20 | 599 | 3 | 574.20 | 638 | 574.20 | 21h0m0s | 0 | 0.00 |
 
 ### Synthetic shock severe_shock
 
@@ -2127,14 +2190,14 @@ Window 2026-02-06T15:00:00Z to 2026-02-09T15:00:00Z. Reference price path of TSL
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 5 | 27025.00 | 749 | 5 | 6250 | 2025.00 | 810 | 2025.00 | 58h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 5 | 11551.99 | 749 | 5 | 6250 | 865.59 | 809 | 865.59 | 58h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 5 | 27025.00 | 749 | 5 | 6250 | 2025.00 | 810 | 2025.00 | 72h9m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 6000 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 6 | 9747.25 | 341 | 0 | 6250 | 344.11 | 353 | 344.11 | 21h5m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 5 | 27025.00 | 749 | 5 | 6250 | 2025.00 | 810 | 2025.00 | 21h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 5 | 27025.00 | 749 | 5 | 2025.00 | 810 | 2025.00 | 58h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 5 | 11551.99 | 749 | 5 | 865.59 | 809 | 865.59 | 58h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 5 | 27025.00 | 749 | 5 | 2025.00 | 810 | 2025.00 | 72h9m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 6 | 9747.25 | 341 | 0 | 344.11 | 353 | 344.11 | 21h5m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 5 | 27025.00 | 749 | 5 | 2025.00 | 810 | 2025.00 | 21h0m0s | 0 | 0.00 |
 
 ## Weeknight closures
 
@@ -2142,14 +2205,14 @@ Each weeknight from the regular close to the next regular open (Monday to Thursd
 
 Totals over the 50 weeknight names with a perp-reconstructed reference, at multiplier 1x.
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 79 | 42247634.00 | 719 | 4 | 5999 | 5067634.00 | 1363 | 3521628.53 | 17h30m0s | 73 | 534498125.00 |
-| A-partial restore-to-target | 0.00 | 149 | 24325173.84 | 1199 | 6 | 5999 | 2917822.04 | 1362 | 2815378.35 | 17h30m0s | 3 | 29160000.00 |
-| B blocked until open | 0.00 | 131 | 87546233.50 | 1103 | 8 | 5999 | 10657728.14 | 1383 | 10344738.85 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 45 | 24697480.50 | 599 | 4 | 5999 | 2962480.50 | 1363 | 2103946.76 | 4h0m0s | 54 | 464332500.00 |
-| D facility | 0.00 | 150 | 18682571.85 | 490 | 2 | 5999 | 983293.25 | 526 | 983293.25 | 23h0m0s | 10 | 18968319.69 |
-| E 24/7 continuous | 0.00 | 79 | 42247634.00 | 719 | 2 | 5999 | 5067634.00 | 1363 | 3521628.53 | 17h30m0s | 73 | 637575000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 79 | 42247634.00 | 719 | 4 | 5067634.00 | 1363 | 3521628.53 | 17h30m0s | 73 | 534498125.00 |
+| A-partial restore-to-target | 0.00 | 149 | 24325173.84 | 1199 | 6 | 2917822.04 | 1362 | 2815378.35 | 17h30m0s | 3 | 29160000.00 |
+| B blocked until open | 0.00 | 131 | 87546233.50 | 1103 | 8 | 10657728.14 | 1383 | 10344738.85 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 45 | 24697480.50 | 599 | 4 | 2962480.50 | 1363 | 2103946.76 | 4h0m0s | 54 | 464332500.00 |
+| D facility | 0.00 | 150 | 18682571.85 | 490 | 2 | 983293.25 | 526 | 983293.25 | 23h0m0s | 10 | 18968319.69 |
+| E 24/7 continuous | 0.00 | 79 | 42247634.00 | 719 | 2 | 5067634.00 | 1363 | 3521628.53 | 17h30m0s | 73 | 637575000.00 |
 
 ### Weeknight META 2025-10-29
 
@@ -2163,14 +2226,14 @@ This closure has no perp-reconstructed reference (it predates the perp listing);
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 3 | 1568094.00 | 1199 | 3 | 5999 | 190016.61 | 1376 | 186171.38 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - | - |
-| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - | - |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 3 | 1568094.00 | 1199 | 3 | 190016.61 | 1376 | 186171.38 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - |
+| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - |
 
 ### Weeknight MSTR 2025-11-06
 
@@ -2184,14 +2247,14 @@ This closure has no perp-reconstructed reference (it predates the perp listing);
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - | - |
-| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - | - |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | n/a (no perp-reconstructed reference path to build the facility scenario) | - | - | - | - | - | - | - | - | - | - |
+| E 24/7 continuous | n/a (no perp-reconstructed reference) | - | - | - | - | - | - | - | - | - | - |
 
 ### Weeknight COIN 2026-02-04
 
@@ -2207,14 +2270,14 @@ The path runs 3 candles of 4h from 2026-02-05T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 275513.89 | 1199 | 2 | 5999 | 33048.08 | 1362 | 32800.12 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 261269.01 | 500 | 0 | 5999 | 13751.00 | 526 | 13751.00 | 13h0m0s | 2 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 275513.89 | 1199 | 2 | 33048.08 | 1362 | 32800.12 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 261269.01 | 500 | 0 | 13751.00 | 526 | 13751.00 | 13h0m0s | 2 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
 
 ### Weeknight MSTR 2026-02-04
 
@@ -2230,14 +2293,14 @@ The path runs 3 candles of 4h from 2026-02-05T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 7h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 443738.49 | 1199 | 2 | 5999 | 53226.75 | 1362 | 52472.39 | 7h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 404922.87 | 500 | 0 | 5999 | 21311.73 | 526 | 21311.73 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 7h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 7h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 443738.49 | 1199 | 2 | 53226.75 | 1362 | 52472.39 | 7h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 404922.87 | 500 | 0 | 21311.73 | 526 | 21311.73 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 7h0m0s | 0 | 0.00 |
 
 ### Weeknight META 2026-02-05
 
@@ -2253,14 +2316,14 @@ The path runs 3 candles of 4h from 2026-02-06T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
-| A-partial restore-to-target | 0.00 | 1 | 159604.10 | 1199 | 1 | 5999 | 19144.62 | 1362 | 18857.33 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 5999 | 66405.76 | 1383 | 64442.23 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
-| D facility | 0.00 | 1 | 115597.20 | 500 | 0 | 5999 | 6084.06 | 526 | 6084.06 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 6960000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
+| A-partial restore-to-target | 0.00 | 1 | 159604.10 | 1199 | 1 | 19144.62 | 1362 | 18857.33 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 66405.76 | 1383 | 64442.23 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 6480000.00 |
+| D facility | 0.00 | 1 | 115597.20 | 500 | 0 | 6084.06 | 526 | 6084.06 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 6960000.00 |
 
 ### Weeknight MSTR 2026-02-05
 
@@ -2276,14 +2339,14 @@ The path runs 3 candles of 4h from 2026-02-06T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 253738.30 | 1199 | 2 | 5999 | 30436.09 | 1362 | 30004.73 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 253738.30 | 1199 | 2 | 30436.09 | 1362 | 30004.73 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
 
 ### Weeknight COIN 2026-03-02
 
@@ -2299,14 +2362,14 @@ The path runs 3 candles of 4h from 2026-03-03T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 265030.95 | 1199 | 2 | 5999 | 31790.65 | 1362 | 31552.12 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 244311.90 | 500 | 0 | 5999 | 12858.52 | 526 | 12858.52 | 13h0m0s | 2 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 265030.95 | 1199 | 2 | 31790.65 | 1362 | 31552.12 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 244311.90 | 500 | 0 | 12858.52 | 526 | 12858.52 | 13h0m0s | 2 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
 
 ### Weeknight MSTR 2026-03-02
 
@@ -2322,14 +2385,14 @@ The path runs 3 candles of 4h from 2026-03-03T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 217513.11 | 1199 | 2 | 5999 | 26090.85 | 1362 | 25721.08 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 188968.21 | 500 | 0 | 5999 | 9945.69 | 526 | 9945.69 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 217513.11 | 1199 | 2 | 26090.85 | 1362 | 25721.08 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 188968.21 | 500 | 0 | 9945.69 | 526 | 9945.69 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-03-02
 
@@ -2345,14 +2408,14 @@ The path runs 3 candles of 4h from 2026-03-03T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 406227.11 | 1199 | 2 | 5999 | 48727.23 | 1362 | 47711.66 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 2 | 348951.11 | 500 | 0 | 5999 | 18365.84 | 526 | 18365.84 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 3h0m0s | 1 | 13920000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 406227.11 | 1199 | 2 | 48727.23 | 1362 | 47711.66 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 2 | 348951.11 | 500 | 0 | 18365.84 | 526 | 18365.84 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 3h0m0s | 1 | 13920000.00 |
 
 ### Weeknight TSLA 2026-03-02
 
@@ -2368,14 +2431,14 @@ The path runs 3 candles of 4h from 2026-03-03T00:00:00Z; one character per 1 can
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 520412.81 | 1199 | 2 | 5999 | 62423.89 | 1362 | 57115.67 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 2 | 440639.28 | 500 | 0 | 5999 | 23191.54 | 526 | 23191.54 | 13h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 3h0m0s | 1 | 20880000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 520412.81 | 1199 | 2 | 62423.89 | 1362 | 57115.67 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 2 | 440639.28 | 500 | 0 | 23191.54 | 526 | 23191.54 | 13h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 3h0m0s | 1 | 20880000.00 |
 
 ### Weeknight META 2026-04-29
 
@@ -2391,14 +2454,14 @@ The path runs 4 candles of 4h from 2026-04-29T20:00:00Z; one character per 1 can
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 3 | 12690000.00 |
-| A-partial restore-to-target | 0.00 | 3 | 489293.33 | 1199 | 2 | 5999 | 58691.08 | 1362 | 57810.35 | 16h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1068122.00 | 1199 | 2 | 5999 | 130044.61 | 1383 | 126199.38 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 12690000.00 |
-| D facility | 0.00 | 4 | 482868.39 | 500 | 0 | 5999 | 25414.12 | 526 | 25414.12 | 22h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 3 | 12690000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 3 | 12690000.00 |
+| A-partial restore-to-target | 0.00 | 3 | 489293.33 | 1199 | 2 | 58691.08 | 1362 | 57810.35 | 16h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1068122.00 | 1199 | 2 | 130044.61 | 1383 | 126199.38 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 12690000.00 |
+| D facility | 0.00 | 4 | 482868.39 | 500 | 0 | 25414.12 | 526 | 25414.12 | 22h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 3 | 12690000.00 |
 
 ### Weeknight MSTR 2026-05-05
 
@@ -2414,14 +2477,14 @@ The path runs 17 candles of 1h from 2026-05-05T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 523347.10 | 1199 | 4 | 5999 | 62775.86 | 1362 | 61886.17 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 349667.60 | 500 | 0 | 5999 | 18403.55 | 526 | 18403.55 | 10h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 523347.10 | 1199 | 4 | 62775.86 | 1362 | 61886.17 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 349667.60 | 500 | 0 | 18403.55 | 526 | 18403.55 | 10h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
 
 ### Weeknight COIN 2026-05-07
 
@@ -2437,14 +2500,14 @@ The path runs 17 candles of 1h from 2026-05-07T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 3 | 372849.36 | 1199 | 3 | 5999 | 44723.54 | 1362 | 44387.98 | 4h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| D facility | 0.00 | 4 | 506507.89 | 500 | 0 | 5999 | 26658.31 | 526 | 26658.31 | 8h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 17850000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 3 | 372849.36 | 1199 | 3 | 44723.54 | 1362 | 44387.98 | 4h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| D facility | 0.00 | 4 | 506507.89 | 500 | 0 | 26658.31 | 526 | 26658.31 | 8h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 17850000.00 |
 
 ### Weeknight COIN 2026-06-03
 
@@ -2460,14 +2523,14 @@ The path runs 17 candles of 1h from 2026-06-03T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 287910.98 | 1199 | 2 | 5999 | 34535.12 | 1362 | 34276.00 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
-| D facility | 0.00 | 2 | 213439.33 | 500 | 0 | 5999 | 11233.64 | 526 | 11233.64 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 287910.98 | 1199 | 2 | 34535.12 | 1362 | 34276.00 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
+| D facility | 0.00 | 2 | 213439.33 | 500 | 0 | 11233.64 | 526 | 11233.64 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 0.00 |
 
 ### Weeknight MSTR 2026-06-03
 
@@ -2483,14 +2546,14 @@ The path runs 17 candles of 1h from 2026-06-03T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 6h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 460829.02 | 1199 | 2 | 5999 | 55276.77 | 1362 | 54493.36 | 6h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 343598.00 | 500 | 0 | 5999 | 18084.10 | 526 | 18084.10 | 12h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 6h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 6h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 460829.02 | 1199 | 2 | 55276.77 | 1362 | 54493.36 | 6h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 343598.00 | 500 | 0 | 18084.10 | 526 | 18084.10 | 12h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 6h0m0s | 0 | 0.00 |
 
 ### Weeknight COIN 2026-06-22
 
@@ -2506,14 +2569,14 @@ The path runs 17 candles of 1h from 2026-06-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 18168750.00 |
-| A-partial restore-to-target | 0.00 | 4 | 521558.33 | 1199 | 2 | 5999 | 62561.29 | 1362 | 62091.89 | 13h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 4 | 399941.26 | 500 | 0 | 5999 | 21049.54 | 526 | 21049.54 | 19h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 21228750.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 18168750.00 |
+| A-partial restore-to-target | 0.00 | 4 | 521558.33 | 1199 | 2 | 62561.29 | 1362 | 62091.89 | 13h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 4 | 399941.26 | 500 | 0 | 21049.54 | 526 | 21049.54 | 19h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 21228750.00 |
 
 ### Weeknight MSTR 2026-06-22
 
@@ -2529,14 +2592,14 @@ The path runs 17 candles of 1h from 2026-06-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 8h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 220188.70 | 1199 | 2 | 5999 | 26411.79 | 1362 | 26037.47 | 8h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 172765.73 | 500 | 0 | 5999 | 9092.93 | 526 | 9092.93 | 14h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 8h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 220188.70 | 1199 | 2 | 26411.79 | 1362 | 26037.47 | 8h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 172765.73 | 500 | 0 | 9092.93 | 526 | 9092.93 | 14h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-06-22
 
@@ -2552,14 +2615,14 @@ The path runs 17 candles of 1h from 2026-06-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 410700.48 | 1199 | 2 | 5999 | 49263.81 | 1362 | 46543.71 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 2 | 315586.44 | 500 | 0 | 5999 | 16609.81 | 526 | 16609.81 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 1h0m0s | 1 | 15840000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 410700.48 | 1199 | 2 | 49263.81 | 1362 | 46543.71 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 2 | 315586.44 | 500 | 0 | 16609.81 | 526 | 16609.81 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 1h0m0s | 1 | 15840000.00 |
 
 ### Weeknight TSLA 2026-06-22
 
@@ -2575,14 +2638,14 @@ The path runs 17 candles of 1h from 2026-06-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 535077.36 | 1199 | 2 | 5999 | 64182.91 | 1362 | 58725.12 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 2 | 415153.28 | 500 | 0 | 5999 | 21850.17 | 526 | 21850.17 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 535077.36 | 1199 | 2 | 64182.91 | 1362 | 58725.12 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 2 | 415153.28 | 500 | 0 | 21850.17 | 526 | 21850.17 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
 
 ### Weeknight COIN 2026-06-29
 
@@ -2598,14 +2661,14 @@ The path runs 17 candles of 1h from 2026-06-29T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 268558.83 | 1199 | 2 | 5999 | 32213.82 | 1362 | 31972.12 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 205682.20 | 500 | 0 | 5999 | 10825.37 | 526 | 10825.37 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 16830000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 268558.83 | 1199 | 2 | 32213.82 | 1362 | 31972.12 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 205682.20 | 500 | 0 | 10825.37 | 526 | 10825.37 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 16830000.00 |
 
 ### Weeknight MSTR 2026-06-29
 
@@ -2621,14 +2684,14 @@ The path runs 17 candles of 1h from 2026-06-29T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 481705.04 | 1199 | 2 | 5999 | 57780.86 | 1362 | 56961.96 | 17h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 371298.24 | 500 | 0 | 5999 | 19542.01 | 526 | 19542.01 | 23h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 481705.04 | 1199 | 2 | 57780.86 | 1362 | 56961.96 | 17h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 371298.24 | 500 | 0 | 19542.01 | 526 | 19542.01 | 23h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
 
 ### Weeknight COIN 2026-07-07
 
@@ -2644,14 +2707,14 @@ The path runs 17 candles of 1h from 2026-07-07T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 267586.14 | 1199 | 2 | 5999 | 32097.15 | 1362 | 31856.32 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 203640.52 | 500 | 0 | 5999 | 10717.92 | 526 | 10717.92 | 8h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 15810000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 267586.14 | 1199 | 2 | 32097.15 | 1362 | 31856.32 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 203640.52 | 500 | 0 | 10717.92 | 526 | 10717.92 | 8h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 15810000.00 |
 
 ### Weeknight MSTR 2026-07-07
 
@@ -2667,14 +2730,14 @@ The path runs 17 candles of 1h from 2026-07-07T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 260182.19 | 1199 | 2 | 5999 | 31209.04 | 1362 | 30766.73 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 169931.54 | 500 | 0 | 5999 | 8943.76 | 526 | 8943.76 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 1h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 260182.19 | 1199 | 2 | 31209.04 | 1362 | 30766.73 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 169931.54 | 500 | 0 | 8943.76 | 526 | 8943.76 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 1h0m0s | 0 | 0.00 |
 
 ### Weeknight MSTR 2026-07-22
 
@@ -2690,14 +2753,14 @@ The path runs 17 candles of 1h from 2026-07-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 6h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 221630.49 | 1199 | 2 | 5999 | 26584.73 | 1362 | 26207.96 | 6h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 168389.42 | 500 | 0 | 5999 | 8862.60 | 526 | 8862.60 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 1h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 6h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 221630.49 | 1199 | 2 | 26584.73 | 1362 | 26207.96 | 6h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 168389.42 | 500 | 0 | 8862.60 | 526 | 8862.60 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 1h0m0s | 0 | 0.00 |
 
 ### Weeknight TSLA 2026-07-22
 
@@ -2713,14 +2776,14 @@ The path runs 17 candles of 1h from 2026-07-22T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 8h0m0s | 2 | 32550000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 1250709.52 | 1199 | 2 | 5999 | 150023.50 | 1362 | 137266.26 | 8h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 6 | 6664399.50 | 1199 | 6 | 5999 | 819392.69 | 1397 | 779406.30 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 4 | 907004.44 | 500 | 0 | 5999 | 47737.07 | 526 | 47737.07 | 14h0m0s | 2 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 8h0m0s | 2 | 36870000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 8h0m0s | 2 | 32550000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 1250709.52 | 1199 | 2 | 150023.50 | 1362 | 137266.26 | 8h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 6 | 6664399.50 | 1199 | 6 | 819392.69 | 1397 | 779406.30 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 4 | 907004.44 | 500 | 0 | 47737.07 | 526 | 47737.07 | 14h0m0s | 2 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 8h0m0s | 2 | 36870000.00 |
 
 ### Weeknight META 2026-07-29
 
@@ -2736,14 +2799,14 @@ The path runs 17 candles of 1h from 2026-07-29T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 3 | 14670000.00 |
-| A-partial restore-to-target | 0.00 | 3 | 496287.87 | 1199 | 2 | 5999 | 59530.08 | 1362 | 58636.76 | 13h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 3 | 1568094.00 | 1199 | 3 | 5999 | 190016.61 | 1376 | 186171.38 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 12690000.00 |
-| D facility | 0.00 | 4 | 522269.64 | 500 | 0 | 5999 | 27487.87 | 526 | 27487.87 | 8h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 3 | 22330000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 3 | 14670000.00 |
+| A-partial restore-to-target | 0.00 | 3 | 496287.87 | 1199 | 2 | 59530.08 | 1362 | 58636.76 | 13h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 3 | 1568094.00 | 1199 | 3 | 190016.61 | 1376 | 186171.38 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 12690000.00 |
+| D facility | 0.00 | 4 | 522269.64 | 500 | 0 | 27487.87 | 526 | 27487.87 | 8h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 3 | 22330000.00 |
 
 ### Weeknight COIN 2026-07-30
 
@@ -2759,14 +2822,14 @@ The path runs 17 candles of 1h from 2026-07-30T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| A-partial restore-to-target | 0.00 | 3 | 387170.92 | 1199 | 3 | 5999 | 46441.43 | 1362 | 46092.97 | 4h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| D facility | 0.00 | 4 | 561826.59 | 500 | 0 | 5999 | 29569.82 | 526 | 29569.82 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 32958750.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| A-partial restore-to-target | 0.00 | 3 | 387170.92 | 1199 | 3 | 46441.43 | 1362 | 46092.97 | 4h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| D facility | 0.00 | 4 | 561826.59 | 500 | 0 | 29569.82 | 526 | 29569.82 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 32958750.00 |
 
 ### Weeknight COIN 2026-09-03
 
@@ -2782,14 +2845,14 @@ The path runs 17 candles of 1h from 2026-09-03T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 269886.25 | 1199 | 2 | 5999 | 32373.05 | 1362 | 32130.15 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 212707.31 | 500 | 0 | 5999 | 11195.12 | 526 | 11195.12 | 7h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 16830000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 269886.25 | 1199 | 2 | 32373.05 | 1362 | 32130.15 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 212707.31 | 500 | 0 | 11195.12 | 526 | 11195.12 | 7h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 16830000.00 |
 
 ### Weeknight MSTR 2026-09-03
 
@@ -2805,14 +2868,14 @@ The path runs 17 candles of 1h from 2026-09-03T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 466019.96 | 1199 | 2 | 5999 | 55899.42 | 1362 | 55107.19 | 17h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 361888.20 | 500 | 0 | 5999 | 19046.74 | 526 | 19046.74 | 23h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 466019.96 | 1199 | 2 | 55899.42 | 1362 | 55107.19 | 17h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 361888.20 | 500 | 0 | 19046.74 | 526 | 19046.74 | 23h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
 
 ### Weeknight TSLA 2026-09-03
 
@@ -2828,14 +2891,14 @@ The path runs 17 candles of 1h from 2026-09-03T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 542548.24 | 1199 | 2 | 5999 | 65079.05 | 1362 | 59545.05 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 2 | 422925.61 | 500 | 0 | 5999 | 22259.24 | 526 | 22259.24 | 8h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 542548.24 | 1199 | 2 | 65079.05 | 1362 | 59545.05 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 2 | 422925.61 | 500 | 0 | 22259.24 | 526 | 22259.24 | 8h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
 
 ### Weeknight COIN 2026-09-14
 
@@ -2851,14 +2914,14 @@ The path runs 17 candles of 1h from 2026-09-14T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 558248.57 | 1199 | 2 | 5999 | 66962.31 | 1362 | 66459.89 | 12h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 4 | 406275.41 | 500 | 0 | 5999 | 21382.91 | 526 | 21382.91 | 18h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 17850000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 558248.57 | 1199 | 2 | 66962.31 | 1362 | 66459.89 | 12h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 4 | 406275.41 | 500 | 0 | 21382.91 | 526 | 21382.91 | 18h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 17850000.00 |
 
 ### Weeknight MSTR 2026-09-14
 
@@ -2874,14 +2937,14 @@ The path runs 17 candles of 1h from 2026-09-14T20:00:00Z; one character per 1 ca
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 12h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 458004.36 | 1199 | 2 | 5999 | 54937.95 | 1362 | 54159.34 | 12h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 327631.71 | 500 | 0 | 5999 | 17243.77 | 526 | 17243.77 | 18h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 12h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 12h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 458004.36 | 1199 | 2 | 54937.95 | 1362 | 54159.34 | 12h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 327631.71 | 500 | 0 | 17243.77 | 526 | 17243.77 | 18h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 12h0m0s | 0 | 0.00 |
 
 ### Weeknight COIN 2026-10-21
 
@@ -2897,14 +2960,14 @@ The path runs 70 candles of 15m from 2026-10-21T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 534126.65 | 1199 | 2 | 5999 | 64068.87 | 1362 | 63588.16 | 12h30m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 4 | 402632.77 | 500 | 0 | 5999 | 21191.19 | 526 | 21191.19 | 18h30m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 15300000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 534126.65 | 1199 | 2 | 64068.87 | 1362 | 63588.16 | 12h30m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 4 | 402632.77 | 500 | 0 | 21191.19 | 526 | 21191.19 | 18h30m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 15300000.00 |
 
 ### Weeknight META 2026-10-21
 
@@ -2920,14 +2983,14 @@ The path runs 70 candles of 15m from 2026-10-21T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 5 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 2520000.00 |
-| A-partial restore-to-target | 0.00 | 1 | 128953.69 | 1199 | 1 | 5999 | 15468.08 | 1362 | 15235.97 | 12h15m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 5999 | 66405.76 | 1383 | 64442.23 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 1 | 101112.51 | 500 | 0 | 5999 | 5321.71 | 526 | 5321.71 | 18h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 1 | 2520000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 2520000.00 |
+| A-partial restore-to-target | 0.00 | 1 | 128953.69 | 1199 | 1 | 15468.08 | 1362 | 15235.97 | 12h15m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 1 | 545424.00 | 1199 | 1 | 66405.76 | 1383 | 64442.23 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 1 | 101112.51 | 500 | 0 | 5321.71 | 526 | 5321.71 | 18h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 1 | 2520000.00 |
 
 ### Weeknight MSTR 2026-10-21
 
@@ -2943,14 +3006,14 @@ The path runs 70 candles of 15m from 2026-10-21T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 10h30m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 449315.30 | 1199 | 2 | 5999 | 53895.69 | 1362 | 53131.85 | 10h30m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 333854.00 | 500 | 0 | 5999 | 17571.26 | 526 | 17571.26 | 16h30m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 10h30m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 10h30m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 449315.30 | 1199 | 2 | 53895.69 | 1362 | 53131.85 | 10h30m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 333854.00 | 500 | 0 | 17571.26 | 526 | 17571.26 | 16h30m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 10h30m0s | 0 | 0.00 |
 
 ### Weeknight TSLA 2026-10-21
 
@@ -2966,14 +3029,14 @@ The path runs 70 candles of 15m from 2026-10-21T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 6h45m0s | 2 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 1207587.16 | 1199 | 2 | 5999 | 144850.94 | 1362 | 132533.55 | 6h45m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 4 | 822820.70 | 500 | 0 | 5999 | 43306.35 | 526 | 43306.35 | 12h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 6h45m0s | 2 | 23400000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 6h45m0s | 2 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 1207587.16 | 1199 | 2 | 144850.94 | 1362 | 132533.55 | 6h45m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 4 | 822820.70 | 500 | 0 | 43306.35 | 526 | 43306.35 | 12h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 6h45m0s | 2 | 23400000.00 |
 
 ### Weeknight COIN 2026-10-29
 
@@ -2989,14 +3052,14 @@ The path runs 70 candles of 15m from 2026-10-29T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| A-partial restore-to-target | 0.00 | 3 | 381211.85 | 1199 | 3 | 5999 | 45726.63 | 1362 | 45383.54 | 4h0m0s | 1 | 9720000.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
-| D facility | 0.00 | 4 | 455749.24 | 500 | 0 | 5999 | 23986.80 | 526 | 23986.80 | 9h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 30525625.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| A-partial restore-to-target | 0.00 | 3 | 381211.85 | 1199 | 3 | 45726.63 | 1362 | 45383.54 | 4h0m0s | 1 | 9720000.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 26966250.00 |
+| D facility | 0.00 | 4 | 455749.24 | 500 | 0 | 23986.80 | 526 | 23986.80 | 9h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 30525625.00 |
 
 ### Weeknight MSTR 2026-10-29
 
@@ -3012,14 +3075,14 @@ The path runs 70 candles of 15m from 2026-10-29T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 581381.72 | 1199 | 4 | 5999 | 69737.15 | 1362 | 68748.80 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 337442.18 | 500 | 0 | 5999 | 17760.11 | 526 | 17760.11 | 8h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 2h15m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 581381.72 | 1199 | 4 | 69737.15 | 1362 | 68748.80 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 4 | 1869213.50 | 1199 | 4 | 224213.50 | 1363 | 126640.55 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 337442.18 | 500 | 0 | 17760.11 | 526 | 17760.11 | 8h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 2h15m0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-10-29
 
@@ -3035,14 +3098,14 @@ The path runs 70 candles of 15m from 2026-10-29T20:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 467085.65 | 1199 | 2 | 5999 | 56027.25 | 1362 | 52933.71 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 2 | 352462.84 | 500 | 0 | 5999 | 18550.67 | 526 | 18550.67 | 6h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 0s | 1 | 16800000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 467085.65 | 1199 | 2 | 56027.25 | 1362 | 52933.71 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 2 | 352462.84 | 500 | 0 | 18550.67 | 526 | 18550.67 | 6h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 0s | 1 | 16800000.00 |
 
 ### Weeknight COIN 2026-11-03
 
@@ -3058,14 +3121,14 @@ The path runs 70 candles of 15m from 2026-11-03T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 294932.88 | 1199 | 2 | 5999 | 35377.41 | 1362 | 35111.97 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 208287.25 | 500 | 0 | 5999 | 10962.48 | 526 | 10962.48 | 9h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 294932.88 | 1199 | 2 | 35377.41 | 1362 | 35111.97 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 208287.25 | 500 | 0 | 10962.48 | 526 | 10962.48 | 9h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
 
 ### Weeknight MSTR 2026-11-03
 
@@ -3081,14 +3144,14 @@ The path runs 70 candles of 15m from 2026-11-03T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 2 | 240643.36 | 1199 | 2 | 5999 | 28865.34 | 1362 | 28456.25 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 177171.53 | 500 | 0 | 5999 | 9324.81 | 526 | 9324.81 | 9h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 2 | 240643.36 | 1199 | 2 | 28865.34 | 1362 | 28456.25 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 177171.53 | 500 | 0 | 9324.81 | 526 | 9324.81 | 9h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 3h0m0s | 0 | 0.00 |
 
 ### Weeknight TSLA 2026-11-03
 
@@ -3104,14 +3167,14 @@ The path runs 70 candles of 15m from 2026-11-03T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 5h45m0s | 2 | 35655000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 1121518.37 | 1199 | 2 | 5999 | 134526.93 | 1362 | 123087.44 | 5h45m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 4539518.50 | 1199 | 4 | 5999 | 558137.05 | 1397 | 530899.94 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 4 | 804896.14 | 500 | 0 | 5999 | 42362.95 | 526 | 42362.95 | 11h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 142528.48 | 5h45m0s | 2 | 41415000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 5h45m0s | 2 | 35655000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 1121518.37 | 1199 | 2 | 134526.93 | 1362 | 123087.44 | 5h45m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 4539518.50 | 1199 | 4 | 558137.05 | 1397 | 530899.94 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 4 | 804896.14 | 500 | 0 | 42362.95 | 526 | 42362.95 | 11h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 142528.48 | 5h45m0s | 2 | 41415000.00 |
 
 ### Weeknight COIN 2026-11-11
 
@@ -3127,14 +3190,14 @@ The path runs 70 candles of 15m from 2026-11-11T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 14991875.00 |
-| A-partial restore-to-target | 0.00 | 4 | 560309.45 | 1199 | 2 | 5999 | 67209.52 | 1362 | 66705.24 | 16h15m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 5999 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 4 | 408246.15 | 500 | 0 | 5999 | 21486.63 | 526 | 21486.63 | 22h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 4 | 19071875.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 14991875.00 |
+| A-partial restore-to-target | 0.00 | 4 | 560309.45 | 1199 | 2 | 67209.52 | 1362 | 66705.24 | 16h15m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 2269759.25 | 1199 | 4 | 273701.21 | 1370 | 270817.28 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 4 | 408246.15 | 500 | 0 | 21486.63 | 526 | 21486.63 | 22h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 4 | 19071875.00 |
 
 ### Weeknight MSTR 2026-11-11
 
@@ -3150,14 +3213,14 @@ The path runs 70 candles of 15m from 2026-11-11T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 8h45m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 455043.43 | 1199 | 2 | 5999 | 54582.78 | 1362 | 53809.21 | 8h45m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 328145.02 | 500 | 0 | 5999 | 17270.79 | 526 | 17270.79 | 14h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 8h45m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 8h45m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 455043.43 | 1199 | 2 | 54582.78 | 1362 | 53809.21 | 8h45m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 328145.02 | 500 | 0 | 17270.79 | 526 | 17270.79 | 14h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 8h45m0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-11-11
 
@@ -3173,14 +3236,14 @@ The path runs 70 candles of 15m from 2026-11-11T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 6 | 4511111.00 | 1199 | 4 | 5999 | 541111.00 | 1363 | 499608.77 | 17h30m0s | 2 | 25380000.00 |
-| A-partial restore-to-target | 0.00 | 8 | 2052337.01 | 1199 | 6 | 5999 | 246179.29 | 1362 | 233629.64 | 17h30m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 8 | 6647355.00 | 1199 | 8 | 5999 | 813973.38 | 1391 | 780736.61 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 4 | 2960061.50 | 1199 | 4 | 5999 | 355061.50 | 1363 | 327828.93 | 4h0m0s | 2 | 25380000.00 |
-| D facility | 0.00 | 6 | 1146167.50 | 500 | 2 | 5999 | 60324.60 | 526 | 60324.60 | 8h15m0s | 4 | 18968319.69 |
-| E 24/7 continuous | 0.00 | 6 | 4511111.00 | 1199 | 2 | 5999 | 541111.00 | 1363 | 499608.77 | 17h30m0s | 2 | 30560000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 6 | 4511111.00 | 1199 | 4 | 541111.00 | 1363 | 499608.77 | 17h30m0s | 2 | 25380000.00 |
+| A-partial restore-to-target | 0.00 | 8 | 2052337.01 | 1199 | 6 | 246179.29 | 1362 | 233629.64 | 17h30m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 8 | 6647355.00 | 1199 | 8 | 813973.38 | 1391 | 780736.61 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 4 | 2960061.50 | 1199 | 4 | 355061.50 | 1363 | 327828.93 | 4h0m0s | 2 | 25380000.00 |
+| D facility | 0.00 | 6 | 1146167.50 | 500 | 2 | 60324.60 | 526 | 60324.60 | 8h15m0s | 4 | 18968319.69 |
+| E 24/7 continuous | 0.00 | 6 | 4511111.00 | 1199 | 2 | 541111.00 | 1363 | 499608.77 | 17h30m0s | 2 | 30560000.00 |
 
 ### Weeknight COIN 2026-11-23
 
@@ -3196,14 +3259,14 @@ The path runs 70 candles of 15m from 2026-11-23T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 12750000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 262485.38 | 1199 | 2 | 5999 | 31485.31 | 1362 | 31249.07 | 5h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 2 | 204324.66 | 500 | 0 | 5999 | 10753.92 | 526 | 10753.92 | 8h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 15045000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 12750000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 262485.38 | 1199 | 2 | 31485.31 | 1362 | 31249.07 | 5h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 2 | 204324.66 | 500 | 0 | 10753.92 | 526 | 10753.92 | 8h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 15045000.00 |
 
 ### Weeknight MSTR 2026-11-23
 
@@ -3219,14 +3282,14 @@ The path runs 70 candles of 15m from 2026-11-23T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 13h30m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 418612.98 | 1199 | 2 | 5999 | 50212.92 | 1362 | 49501.28 | 13h30m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 334962.23 | 500 | 0 | 5999 | 17629.59 | 526 | 17629.59 | 19h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 13h30m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 13h30m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 418612.98 | 1199 | 2 | 50212.92 | 1362 | 49501.28 | 13h30m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 954492.00 | 1199 | 2 | 115651.02 | 1376 | 113332.97 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 334962.23 | 500 | 0 | 17629.59 | 526 | 17629.59 | 19h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 13h30m0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-11-23
 
@@ -3242,14 +3305,14 @@ The path runs 70 candles of 15m from 2026-11-23T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 13h0m0s | 2 | 11760000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 783501.36 | 1199 | 2 | 5999 | 93981.55 | 1362 | 92022.79 | 13h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 5999 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 618893.63 | 500 | 0 | 5999 | 32573.34 | 526 | 32573.34 | 19h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 13h0m0s | 2 | 16560000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 13h0m0s | 2 | 11760000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 783501.36 | 1199 | 2 | 93981.55 | 1362 | 92022.79 | 13h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1772628.00 | 1199 | 2 | 217059.57 | 1391 | 208196.43 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 618893.63 | 500 | 0 | 32573.34 | 526 | 32573.34 | 19h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 13h0m0s | 2 | 16560000.00 |
 
 ### Weeknight COIN 2026-11-24
 
@@ -3265,14 +3328,14 @@ The path runs 70 candles of 15m from 2026-11-24T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 262104.49 | 1199 | 2 | 5999 | 31439.62 | 1362 | 31203.72 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 5999 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
-| D facility | 0.00 | 2 | 204804.15 | 500 | 0 | 5999 | 10779.16 | 526 | 10779.16 | 6h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 5999 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 262104.49 | 1199 | 2 | 31439.62 | 1362 | 31203.72 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 1159026.00 | 1199 | 2 | 139762.32 | 1370 | 138289.67 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 13770000.00 |
+| D facility | 0.00 | 2 | 204804.15 | 500 | 0 | 10779.16 | 526 | 10779.16 | 6h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 0 | 0.00 | 0 | 0 | 0.00 | 0 | 0.00 | 0s | 2 | 14790000.00 |
 
 ### Weeknight MSTR 2026-11-24
 
@@ -3288,14 +3351,14 @@ The path runs 70 candles of 15m from 2026-11-24T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
-| A-partial restore-to-target | 0.00 | 4 | 427879.36 | 1199 | 2 | 5999 | 51324.43 | 1362 | 50597.04 | 17h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 5999 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 5999 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
-| D facility | 0.00 | 4 | 339291.48 | 500 | 0 | 5999 | 17857.44 | 526 | 17857.44 | 23h0m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 5999 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
+| A-partial restore-to-target | 0.00 | 4 | 427879.36 | 1199 | 2 | 51324.43 | 1362 | 50597.04 | 17h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 1869213.50 | 1199 | 4 | 226483.25 | 1376 | 221943.74 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 2 | 954492.00 | 1199 | 2 | 114492.00 | 1363 | 64667.51 | 4h0m0s | 0 | 0.00 |
+| D facility | 0.00 | 4 | 339291.48 | 500 | 0 | 17857.44 | 526 | 17857.44 | 23h0m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 4 | 1869213.50 | 1199 | 2 | 224213.50 | 1363 | 126640.55 | 17h0m0s | 0 | 0.00 |
 
 ### Weeknight NVDA 2026-11-24
 
@@ -3311,14 +3374,14 @@ The path runs 70 candles of 15m from 2026-11-24T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 10h45m0s | 2 | 19170000.00 |
-| A-partial restore-to-target | 0.00 | 4 | 871617.29 | 1199 | 2 | 5999 | 104551.11 | 1362 | 100361.77 | 10h45m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 4 | 3471396.50 | 1199 | 4 | 5999 | 425074.99 | 1391 | 407718.00 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
-| D facility | 0.00 | 4 | 641046.70 | 500 | 0 | 5999 | 33739.30 | 526 | 33739.30 | 16h45m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 5999 | 160152.50 | 1363 | 147869.09 | 10h45m0s | 2 | 22770000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 10h45m0s | 2 | 19170000.00 |
+| A-partial restore-to-target | 0.00 | 4 | 871617.29 | 1199 | 2 | 104551.11 | 1362 | 100361.77 | 10h45m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 4 | 3471396.50 | 1199 | 4 | 425074.99 | 1391 | 407718.00 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 75507.62 | 4h0m0s | 1 | 12960000.00 |
+| D facility | 0.00 | 4 | 641046.70 | 500 | 0 | 33739.30 | 526 | 33739.30 | 16h45m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 2 | 1335152.50 | 1199 | 1 | 160152.50 | 1363 | 147869.09 | 10h45m0s | 2 | 22770000.00 |
 
 ### Weeknight TSLA 2026-11-24
 
@@ -3334,14 +3397,14 @@ The path runs 70 candles of 15m from 2026-11-24T21:00:00Z; one character per 1 c
 
 Multiplier 1x, 10 positions (stylized, not measured).
 
-| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Highest LTV with zero bad debt (bp) | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| A-partial restore-to-target | 0.00 | 2 | 532454.41 | 1199 | 2 | 5999 | 63868.28 | 1362 | 58437.25 | 4h0m0s | 0 | 0.00 |
-| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 5999 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
-| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
-| D facility | 0.00 | 2 | 414602.59 | 500 | 0 | 5999 | 21821.18 | 526 | 21821.18 | 6h15m0s | 0 | 0.00 |
-| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 5999 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
+| Strategy | Bad debt | Fill count | Fill volume (USD) | Average discount (bp) | Peak queue | Borrower loss | Borrower loss per $ repaid (bp) | Provider P&L | Time to resolution | Unresolved | Unresolved exposure (USD-h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A frozen feed | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| A-partial restore-to-target | 0.00 | 2 | 532454.41 | 1199 | 2 | 63868.28 | 1362 | 58437.25 | 4h0m0s | 0 | 0.00 |
+| B blocked until open | 0.00 | 2 | 2318052.00 | 1199 | 2 | 285006.15 | 1397 | 271097.84 | 17h39m0s | 0 | 0.00 |
+| C static LTV cap | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 4h0m0s | 1 | 19440000.00 |
+| D facility | 0.00 | 2 | 414602.59 | 500 | 0 | 21821.18 | 526 | 21821.18 | 6h15m0s | 0 | 0.00 |
+| E 24/7 continuous | 0.00 | 1 | 681780.00 | 1199 | 1 | 81780.00 | 1363 | 72780.50 | 0s | 1 | 25200000.00 |
 
 ## Per-position breakdown
 
@@ -3429,10 +3492,10 @@ For every closure and shock, each strategy's treatment of every position at mult
 | C static LTV cap | kamino-xstocks/COIN/4 | 5999 | 2026-01-19T01:00:00Z | 0.0000 | 239.980000 | 0.00 | 0.00 | unresolved | 27000000.00 | 6219 |
 | C static LTV cap | aave-v4-base-equities-hub/COIN/4 | 5999 | 2026-01-19T01:00:00Z | 0.0000 | 239.980000 | 0.00 | 0.00 | unresolved | 11250000.00 | 6219 |
 | C static LTV cap | 8 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
-| D facility | kamino-xstocks-COIN-b3 | 5749 | 2026-01-20T12:00:00Z | 0.0000 | 231.000000 | 0.00 | 0.00 | healthy | 0.00 | 5960 |
-| D facility | kamino-xstocks-COIN-b4 | 5999 | 2026-01-17T04:00:00Z | 0.0000 | 240.800000 | 0.00 | 0.00 | unresolved | 59400000.00 | 6219 |
-| D facility | aave-v4-base-equities-hub-COIN-b3 | 5749 | 2026-01-20T12:00:00Z | 0.0000 | 231.000000 | 0.00 | 0.00 | healthy | 0.00 | 5960 |
-| D facility | aave-v4-base-equities-hub-COIN-b4 | 5999 | 2026-01-17T04:00:00Z | 0.0000 | 240.800000 | 0.00 | 0.00 | unresolved | 24750000.00 | 6219 |
+| D facility | kamino-xstocks-COIN-b3 | 5749 | 2026-01-20T12:00:00Z | 625.3180 | 231.000000 | 7222.42 | 0.00 | liquidated | 0.00 | 5461 |
+| D facility | kamino-xstocks-COIN-b4 | 5999 | 2026-01-17T04:00:00Z | 632.8686 | 240.800000 | 7619.73 | 0.00 | liquidated | 0.00 | 5692 |
+| D facility | aave-v4-base-equities-hub-COIN-b3 | 5749 | 2026-01-20T12:00:00Z | 260.5491 | 231.000000 | 3009.34 | 0.00 | liquidated | 0.00 | 5461 |
+| D facility | aave-v4-base-equities-hub-COIN-b4 | 5999 | 2026-01-17T04:00:00Z | 263.6952 | 240.800000 | 3174.89 | 0.00 | liquidated | 0.00 | 5692 |
 | D facility | 6 untouched (LTV 4999-5499 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/COIN/3 | 5749 | 2026-01-20T12:00:00Z | 0.0000 | 231.000000 | 0.00 | 0.00 | healthy | 0.00 | 5960 |
 | E 24/7 continuous | kamino-xstocks/COIN/4 | 5999 | 2026-01-17T04:00:00Z | 0.0000 | 240.820000 | 0.00 | 0.00 | unresolved | 59400000.00 | 6219 |
@@ -3452,7 +3515,7 @@ For every closure and shock, each strategy's treatment of every position at mult
 | B blocked until open | 4 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
 | C static LTV cap | kamino-xstocks/META/4 | 5999 | 2026-01-19T01:00:00Z | 0.0000 | 617.790000 | 0.00 | 0.00 | unresolved | 18000000.00 | 6122 |
 | C static LTV cap | 4 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
-| D facility | kamino-xstocks-META-b4 | 5999 | 2026-01-18T00:00:00Z | 0.0000 | 619.500000 | 0.00 | 0.00 | unresolved | 30000000.00 | 6122 |
+| D facility | kamino-xstocks-META-b4 | 5999 | 2026-01-18T00:00:00Z | 163.5675 | 619.500000 | 5066.50 | 0.00 | liquidated | 0.00 | 5605 |
 | D facility | 4 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/META/4 | 5999 | 2026-01-17T00:00:00Z | 0.0000 | 620.210000 | 0.00 | 0.00 | unresolved | 41520000.00 | 6122 |
 | E 24/7 continuous | 4 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
@@ -3481,10 +3544,10 @@ For every closure and shock, each strategy's treatment of every position at mult
 | C static LTV cap | aave-v4-base-equities-hub/MSTR/3 | 5749 | - | 0.0000 | - | 0.00 | 0.00 | unresolved | 0.00 | 6047 |
 | C static LTV cap | aave-v4-base-equities-hub/MSTR/4 | 5999 | 2026-01-19T01:00:00Z | 1581.1224 | 172.480000 | 32712.00 | 14235.56 | liquidated | 0.00 | 0 |
 | C static LTV cap | 6 untouched (LTV 4999-5499 bp) | - | - | - | - | - | - | healthy | - | - |
-| D facility | kamino-xstocks-MSTR-b3 | 5749 | 2026-01-20T08:00:00Z | 0.0000 | 165.220000 | 0.00 | 0.00 | unresolved | 3737500.00 | 6047 |
-| D facility | kamino-xstocks-MSTR-b4 | 5999 | 2026-01-18T12:00:00Z | 0.0000 | 172.970000 | 0.00 | 0.00 | unresolved | 30300000.00 | 6310 |
-| D facility | aave-v4-base-equities-hub-MSTR-b3 | 5749 | 2026-01-20T08:00:00Z | 0.0000 | 165.220000 | 0.00 | 0.00 | unresolved | 1495000.00 | 6047 |
-| D facility | aave-v4-base-equities-hub-MSTR-b4 | 5999 | 2026-01-18T12:00:00Z | 0.0000 | 172.970000 | 0.00 | 0.00 | unresolved | 12120000.00 | 6310 |
+| D facility | kamino-xstocks-MSTR-b3 | 5749 | 2026-01-20T08:00:00Z | 785.0291 | 165.220000 | 6485.12 | 0.00 | liquidated | 0.00 | 5501 |
+| D facility | kamino-xstocks-MSTR-b4 | 5999 | 2026-01-18T12:00:00Z | 756.5327 | 172.970000 | 6542.87 | 0.00 | liquidated | 0.00 | 5759 |
+| D facility | aave-v4-base-equities-hub-MSTR-b3 | 5749 | 2026-01-20T08:00:00Z | 314.0116 | 165.220000 | 2594.05 | 0.00 | liquidated | 0.00 | 5501 |
+| D facility | aave-v4-base-equities-hub-MSTR-b4 | 5999 | 2026-01-18T12:00:00Z | 302.6130 | 172.970000 | 2617.14 | 0.00 | liquidated | 0.00 | 5759 |
 | D facility | 6 untouched (LTV 4999-5499 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/MSTR/3 | 5749 | 2026-01-20T08:00:00Z | 3955.2787 | 165.190000 | 78372.50 | 34106.04 | liquidated | 0.00 | 0 |
 | E 24/7 continuous | kamino-xstocks/MSTR/4 | 5999 | 2026-01-18T04:00:00Z | 3932.5142 | 173.370000 | 81780.00 | 35588.91 | liquidated | 0.00 | 0 |
@@ -3508,8 +3571,8 @@ For every closure and shock, each strategy's treatment of every position at mult
 | C static LTV cap | kamino-xstocks/NVDA/4 | 5999 | 2026-01-19T01:00:00Z | 0.0000 | 185.060000 | 0.00 | 0.00 | unresolved | 36000000.00 | 6142 |
 | C static LTV cap | aave-v4-base-equities-hub/NVDA/4 | 5999 | 2026-01-19T01:00:00Z | 3684.1024 | 185.060000 | 81780.00 | 6272.37 | liquidated | 0.00 | 0 |
 | C static LTV cap | 8 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
-| D facility | kamino-xstocks-NVDA-b4 | 5999 | 2026-01-17T12:00:00Z | 0.0000 | 186.150000 | 0.00 | 0.00 | unresolved | 71520000.00 | 6142 |
-| D facility | aave-v4-base-equities-hub-NVDA-b4 | 5999 | 2026-01-17T12:00:00Z | 0.0000 | 186.150000 | 0.00 | 0.00 | unresolved | 44700000.00 | 6142 |
+| D facility | kamino-xstocks-NVDA-b4 | 5999 | 2026-01-17T12:00:00Z | 1079.4792 | 186.150000 | 10047.25 | 0.00 | liquidated | 0.00 | 5628 |
+| D facility | aave-v4-base-equities-hub-NVDA-b4 | 5999 | 2026-01-17T12:00:00Z | 674.6745 | 186.150000 | 6279.53 | 0.00 | liquidated | 0.00 | 5628 |
 | D facility | 8 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/NVDA/4 | 5999 | 2026-01-17T12:00:00Z | 0.0000 | 186.160000 | 0.00 | 0.00 | unresolved | 71520000.00 | 6142 |
 | E 24/7 continuous | aave-v4-base-equities-hub/NVDA/4 | 5999 | 2026-01-17T12:00:00Z | 3662.3334 | 186.160000 | 81780.00 | 6272.37 | liquidated | 0.00 | 0 |
@@ -3531,8 +3594,8 @@ For every closure and shock, each strategy's treatment of every position at mult
 | C static LTV cap | kamino-xstocks/TSLA/4 | 5999 | 2026-01-19T01:00:00Z | 0.0000 | 433.590000 | 0.00 | 0.00 | unresolved | 54000000.00 | 6113 |
 | C static LTV cap | aave-v4-base-equities-hub/TSLA/4 | 5999 | 2026-01-19T01:00:00Z | 1572.4071 | 433.590000 | 81780.00 | 8999.49 | liquidated | 0.00 | 0 |
 | C static LTV cap | 8 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
-| D facility | kamino-xstocks-TSLA-b4 | 5999 | 2026-01-17T08:00:00Z | 0.0000 | 437.490000 | 0.00 | 0.00 | unresolved | 113040000.00 | 6113 |
-| D facility | aave-v4-base-equities-hub-TSLA-b4 | 5999 | 2026-01-17T08:00:00Z | 0.0000 | 437.490000 | 0.00 | 0.00 | unresolved | 47100000.00 | 6113 |
+| D facility | kamino-xstocks-TSLA-b4 | 5999 | 2026-01-17T08:00:00Z | 685.9023 | 437.490000 | 15003.77 | 0.00 | liquidated | 0.00 | 5604 |
+| D facility | aave-v4-base-equities-hub-TSLA-b4 | 5999 | 2026-01-17T08:00:00Z | 285.7926 | 437.490000 | 6251.57 | 0.00 | liquidated | 0.00 | 5604 |
 | D facility | 8 untouched (LTV 4999-5749 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/TSLA/4 | 5999 | 2026-01-17T12:00:00Z | 0.0000 | 437.260000 | 0.00 | 0.00 | unresolved | 107280000.00 | 6113 |
 | E 24/7 continuous | aave-v4-base-equities-hub/TSLA/4 | 5999 | 2026-01-17T12:00:00Z | 1559.2096 | 437.260000 | 81780.00 | 8999.49 | liquidated | 0.00 | 0 |
@@ -4016,9 +4079,9 @@ For every closure and shock, each strategy's treatment of every position at mult
 | C static LTV cap | aave-v4-base-equities-hub/MSTR/4 | 5999 | - | 0.0000 | - | 0.00 | 0.00 | unresolved | 0.00 | 6355 |
 | C static LTV cap | 6 untouched (LTV 4999-5499 bp) | - | - | - | - | - | - | healthy | - | - |
 | D facility | kamino-xstocks-MSTR-b3 | 5749 | - | 0.0000 | - | 0.00 | 0.00 | unresolved | 0.00 | 6090 |
-| D facility | kamino-xstocks-MSTR-b4 | 5999 | 2026-07-06T13:00:00Z | 0.0000 | 96.958000 | 0.00 | 0.00 | unresolved | 300000.00 | 6355 |
+| D facility | kamino-xstocks-MSTR-b4 | 5999 | 2026-07-06T13:00:00Z | 1825.6821 | 96.958000 | 8850.72 | 0.00 | liquidated | 0.00 | 5605 |
 | D facility | aave-v4-base-equities-hub-MSTR-b3 | 5749 | - | 0.0000 | - | 0.00 | 0.00 | unresolved | 0.00 | 6090 |
-| D facility | aave-v4-base-equities-hub-MSTR-b4 | 5999 | 2026-07-06T13:00:00Z | 0.0000 | 96.958000 | 0.00 | 0.00 | unresolved | 120000.00 | 6355 |
+| D facility | aave-v4-base-equities-hub-MSTR-b4 | 5999 | 2026-07-06T13:00:00Z | 730.2728 | 96.958000 | 3540.28 | 0.00 | liquidated | 0.00 | 5605 |
 | D facility | 6 untouched (LTV 4999-5499 bp) | - | - | - | - | - | - | healthy | - | - |
 | E 24/7 continuous | kamino-xstocks/MSTR/3 | 5749 | - | 0.0000 | - | 0.00 | 0.00 | unresolved | 0.00 | 6090 |
 | E 24/7 continuous | kamino-xstocks/MSTR/4 | 5999 | 2026-07-02T20:00:00Z | 6773.7704 | 100.650000 | 81780.00 | 35588.91 | liquidated | 0.00 | 0 |
@@ -5846,7 +5909,7 @@ No comparison with Chainlink can be made: no Chainlink 24/7 data was collected, 
 
 - Honest framing: today's position book is replayed on historical weekends. It is not what was borrowed on those dates, and some of the weekends predate the markets (before the perp listings and before the tokenized-equity lending markets existed).
 - The position book is stylized (not measured): 10 of 11 positions.yaml entries are UNVERIFIED placeholders (market totals and maximum LTVs written without network access; PROVISIONAL D-L7-04). The COIN and MSTR totals are stylized too, of the same order of magnitude as the others (PROVISIONAL D-100). Replace them with measured totals in positions.yaml before any number here is quoted.
-- Stress selection is downside-only (D-99): a closure is stressed when the gap or the perp drawdown is at or below the threshold. The upside moves that the first capture counted (for example TSLA +6.87% on 2025-09-12 and NVDA +33% on 2026-11-20) no longer qualify. The Monday gap of NVDA 2026-11-20 is flagged unverified: it cannot be confirmed as a real market move offline (possible corporate action or bad print; PROVISIONAL D-L7-04a).
+- Stress selection is downside-only (D-99): a closure is stressed when the gap or the perp drawdown is at or below the threshold. The upside moves that the first capture counted (for example TSLA +6.87% on 2025-09-12 and NVDA +33% on 2026-11-20) no longer qualify. The NVDA 2026-11-20 gap (+33%) was verified (CEO reinstatement, an upside move; D-140): it is excluded from the downside stress, and it supersedes PROVISIONAL D-L7-04a for that weekend.
 - One impact snapshot (the Kraken order-book walk captured when the data was collected) is applied to every closure; the interpolation understates impact, so baselines are favoured (D-33). Depth beyond the largest measured sale is held flat, never extrapolated upward. The cliff in that book is real data (see Liquidity cliff).
 - Baseline C treats every borrower of a market whose cap is below the liquidation LTV as sitting at the cap; a cap at or above the liquidation LTV leaves the book unchanged (PROVISIONAL D-L15-03).
 - Strategies E and D need a perp-reconstructed reference; closures without one show n/a and are left out of the totals. Weekends before 2026-05-02 use 4h candles that leave the first hours after the Friday close and the last hours before the open uncovered.
@@ -5857,6 +5920,6 @@ No comparison with Chainlink can be made: no Chainlink 24/7 data was collected, 
 - The COIN and MSTR books were captured on 2026-11-27 at about 17:56 UTC, a different moment from the TSLA, NVDA and META snapshots (2026-11-26 evening UTC): that Friday is the half-day session after Thanksgiving, so its depth is not that of a normal session, and one snapshot per symbol stands for every closure of the run.
 - Weeknight perp paths use 4h candles for the older closures and 1h or 15m candles for recent ones; a 4h path leaves intra-night extremes uncovered, so the weeknight drawdowns, triggers and unresolved exposure are understated for those closures.
 - Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15% sensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the benchmark's discount cap, backtest.stress_discount_cap_bp = 1000 bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - buffer); the same coverage at the cap's D-106 maximum, the old assumption, is kept as the sensitivity "worst case (cap at its D-106 maximum)" (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).
-- Highest LTV with zero bad debt is read at the closing price with the LTV rounded down; a bucket built at exactly its LLTV reads one basis point below it (5999 for a 6000 bp market) because the debt is rounded down and the token quantity is rounded up.
+- The "highest LTV with zero bad debt" column and the grid's "highest LLTV with zero bad debt" table (FR-BT-03, FR-BL-15 (3)) were removed from the report per D-140 because they saturate: wherever a run has no bad debt the metric reads the top of the swept range, so it discriminates nothing between strategies. The runner still computes the per-run metric (FR-BT-03); the report shows the bad debt itself (section 3 and the summary at the top).
 - The book holds long collateral, so a Monday gap up is not adverse to it. USD amounts are shown truncated to cents and token amounts to four decimals.
 

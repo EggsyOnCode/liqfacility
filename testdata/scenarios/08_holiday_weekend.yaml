@@ -1,0 +1,37 @@
+# Golden scenario (D-140): a holiday weekend. Martin Luther King Jr. Day, Monday 2026-01-19, closes the
+# market from the Friday 2026-01-16 close to the Tuesday 2026-01-20 open: 89.5 hours, longer than the
+# 72h default maximum window the facility had before D-141. Instants are UTC; January 2026 is standard
+# time (EST = UTC-5): Fri 21:00Z regular close, Tue 01:00Z (Mon 20:00 NY, the holiday-eve event) reopening,
+# Tue 14:30Z regular open. There is no Sunday 20:00 reopening, because Monday is not a trading day (D-07).
+# Shock: a -8% move on Sunday night (Mon 02:00Z = Sun 21:00 NY), inside the closure, so every fill
+# must come from the commitments that span the whole closure. Everything else is as in 02_moderate_shock.
+name: holiday_weekend
+description: MLK holiday weekend, -8% Sunday-night move; commitments span the full 89.5h closure and fill every liquidation.
+start: 2026-01-16T15:00:00Z
+end: 2026-01-20T15:00:00Z
+tick: 1m
+calendar: testdata/calendars/nyse.yaml
+assets:
+  - {symbol: TSLAx, chain: base, address: "0x00000000000000000000000000000000000000a1"}
+providers:
+  - {id: prov-a, display_name: "Provider A", settlement_address: "0x00000000000000000000000000000000000000b1", deposit: "100000", api_key: key-prov-a}
+  - {id: prov-b, display_name: "Provider B", settlement_address: "0x00000000000000000000000000000000000000b2", deposit: "100000", api_key: key-prov-b}
+venues:
+  - {id: venue-1, api_key: key-venue-1}
+prices:
+  TSLAx:
+    - {at: 2026-01-16T15:00:00Z, price: "100"}
+    - {at: 2026-01-19T02:00:00Z, price: "92"}
+opens:
+  TSLAx:
+    - {session: 2026-01-20, price: "92"}
+positions:
+  - {venue: venue-1, id: pos-1, asset: TSLAx, collateral: "40", debt: "3000", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-2, asset: TSLAx, collateral: "40", debt: "3000", lltv_bp: 8000}
+  - {venue: venue-1, id: pos-3, asset: TSLAx, collateral: "40", debt: "3000", lltv_bp: 8000}
+actions:
+  - {at: 2026-01-16T15:00:00Z, kind: post_commitment, ref: c-a, provider: prov-a, asset: TSLAx, quantity: "100", discount_bp: 300, fee_bp: 10, window_start: 2026-01-16T21:00:00Z, window_end: 2026-01-20T14:30:00Z}
+  - {at: 2026-01-16T15:00:00Z, kind: post_commitment, ref: c-b, provider: prov-b, asset: TSLAx, quantity: "100", discount_bp: 500, fee_bp: 10, window_start: 2026-01-16T21:00:00Z, window_end: 2026-01-20T14:30:00Z}
+  - {at: 2026-01-19T02:05:00Z, kind: submit_liquidation, ref: s1, venue: venue-1, position: pos-1, asset: TSLAx, quantity: "30", max_discount_bp: 500}
+  - {at: 2026-01-19T02:05:00Z, kind: submit_liquidation, ref: s2, venue: venue-1, position: pos-2, asset: TSLAx, quantity: "30", max_discount_bp: 500}
+  - {at: 2026-01-19T02:05:00Z, kind: submit_liquidation, ref: s3, venue: venue-1, position: pos-3, asset: TSLAx, quantity: "30", max_discount_bp: 500}

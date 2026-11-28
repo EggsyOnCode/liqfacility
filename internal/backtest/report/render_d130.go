@@ -12,12 +12,13 @@ import (
 
 // Headings of the subsections of D-130.
 const (
-	hCalibration = "### Stress calibration"
-	hRequired    = "### Required capacity"
-	hByLevel     = "### Headline by capacity level"
-	hAnalytic    = "### Analytic vs simulated required capacity"
-	hOneMinusD   = "### The 1 - d line"
-	hMethod      = "### Method: the stress sale"
+	hCalibration   = "### Stress calibration"
+	hRequired      = "### Required capacity"
+	hDiscountSweep = "### Discount sweep"
+	hByLevel       = "### Headline by capacity level"
+	hAnalytic      = "### Analytic vs simulated required capacity"
+	hOneMinusD     = "### The 1 - d line"
+	hMethod        = "### Method: the stress sale"
 )
 
 // exampleDiscountBP is the discount of the worked example of the method section: the highest provider discount of the full grid.
@@ -296,7 +297,7 @@ func (b *bench) fail(err error) {
 func (b *bench) analyticSection(d *doc, runs []*gridRes) {
 	d.line(hAnalytic)
 	d.blank()
-	d.line("Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - %d bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = %d bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - %d bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to %s (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series agree because both are computed on the same bucketed book (the stress sale of each bucket is the same formula, rounded up per position and per bucket), so a difference can only come from that rounding; the comparison checks the integration of the formula over the book, not an independent model of it.",
+	d.line("Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - %d bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = %d bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - %d bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to %s (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series are close but not identical, and the difference has two sources (D-140): the simulated series sizes each actual position, whose token quantity is rounded up to the token unit (D-94) and which carries its own LTV from the bucket construction, while the analytic series integrates the formula over the evenly spread book (equal collateral per bucket, LTVs spread evenly between lltvBoost - the spread and lltvBoost). Quantity rounding (always up) and per-position LTVs against the evenly spread book are what separate them; the comparison checks the formula against the position-level simulation, not an independent model of the market.",
 		b.cfg.Backtest.LLTVSweepSpreadBP, b.cfg.Backtest.StressDiscountCapBP, b.cfg.Liquidation.TargetBufferBP, requiredCapacityCSV)
 	d.blank()
 	d.header("LLTV", "Stress", "Asset", "Stress drop (bp)", "Analytic required capacity (bp)", "Simulated required capacity (bp)", "Difference (bp)")

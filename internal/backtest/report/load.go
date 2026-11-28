@@ -29,10 +29,6 @@ var syntheticFiles = []string{"02_moderate_shock.yaml", "03_severe_shock.yaml"}
 // syntheticSymbol is the asset of the synthetic scenarios that carries the positions.
 const syntheticSymbol = "TSLAx"
 
-// unverifiedGaps are the weekends whose Monday gap cannot be confirmed from the
-// repository data (PROVISIONAL D-L7-04a).
-var unverifiedGaps = []string{"NVDA 2026-11-20"}
-
 // latest selects the newest impact capture.
 var latest = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
 
