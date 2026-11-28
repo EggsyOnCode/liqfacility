@@ -198,77 +198,77 @@ Coverage at the calibrated stress:
 
 | Scenario | lltvBoost 75% | lltvBoost 85% |
 | --- | --- | --- |
-| COIN 2025-11-28 | 2499* | 2499* |
-| MSTR 2025-11-28 | 2500* | 2500* |
-| COIN 2026-01-16 | 2499* | 2499* |
-| META 2026-01-16 | 2499* | 2499* |
-| MSTR 2026-01-16 | 2499* | 2499* |
-| NVDA 2026-01-16 | 2499* | 2499* |
-| TSLA 2026-01-16 | 3125* | 2500* |
-| COIN 2026-01-30 | 2500* | 2500* |
-| META 2026-01-30 | 2499* | 2499* |
-| MSTR 2026-01-30 | 2499* | 2499* |
-| NVDA 2026-01-30 | 2499* | 2499* |
-| TSLA 2026-01-30 | 3124* | 2499* |
-| COIN 2026-02-06 | 2499* | 2499* |
-| MSTR 2026-02-06 | 2500* | 2500* |
-| COIN 2026-03-06 | 2499* | 2499* |
-| MSTR 2026-03-06 | 2500* | 2500* |
-| COIN 2026-04-17 | 2499* | 2499* |
-| MSTR 2026-04-17 | 2499* | 2499* |
-| COIN 2026-05-15 | 2499* | 2499* |
-| MSTR 2026-05-15 | 2499* | 2499* |
-| COIN 2026-05-29 | 2500* | 2500* |
-| MSTR 2026-05-29 | 2499* | 2499* |
-| MSTR 2026-07-02 | 2499* | 2499* |
-| COIN 2026-11-06 | 2499* | 2499* |
-| MSTR 2026-11-06 | 2499* | 2499* |
-| NVDA 2026-11-06 | 2499* | 2499* |
-| COIN 2026-11-13 | 2499* | 2499* |
-| MSTR 2026-11-13 | 2499* | 2499* |
-| NVDA 2026-11-13 | 2499* | 2499* |
-| COIN 2026-11-20 | 2499* | 2499* |
-| MSTR 2026-11-20 | 2499* | 2499* |
-| moderate_shock | 3125* | 2500* |
-| severe_shock | 3125* | 2500* |
+| COIN 2025-11-28 | 3606* | 2507* |
+| MSTR 2025-11-28 | 2782* | 2500* |
+| COIN 2026-01-16 | 3606* | 2507* |
+| META 2026-01-16 | 3479* | 2499* |
+| MSTR 2026-01-16 | 2782* | 2499* |
+| NVDA 2026-01-16 | 3000* | 2499* |
+| TSLA 2026-01-16 | 5155* | 2730* |
+| COIN 2026-01-30 | 3606* | 2507* |
+| META 2026-01-30 | 3479* | 2499* |
+| MSTR 2026-01-30 | 2782* | 2499* |
+| NVDA 2026-01-30 | 3000* | 2499* |
+| TSLA 2026-01-30 | 5155* | 2730* |
+| COIN 2026-02-06 | 3606* | 2507* |
+| MSTR 2026-02-06 | 2782* | 2500* |
+| COIN 2026-03-06 | 3606* | 2507* |
+| MSTR 2026-03-06 | 2782* | 2500* |
+| COIN 2026-04-17 | 3628* | 2511* |
+| MSTR 2026-04-17 | 2779* | 2499* |
+| COIN 2026-05-15 | 3596* | 2505* |
+| MSTR 2026-05-15 | 2785* | 2499* |
+| COIN 2026-05-29 | 3618* | 2509* |
+| MSTR 2026-05-29 | 2779* | 2499* |
+| MSTR 2026-07-02 | 2772* | 2499* |
+| COIN 2026-11-06 | 3603* | 2506* |
+| MSTR 2026-11-06 | 2785* | 2499* |
+| NVDA 2026-11-06 | 3005* | 2499* |
+| COIN 2026-11-13 | 3623* | 2510* |
+| MSTR 2026-11-13 | 2785* | 2499* |
+| NVDA 2026-11-13 | 2998* | 2499* |
+| COIN 2026-11-20 | 3615* | 2509* |
+| MSTR 2026-11-20 | 2794* | 2499* |
+| moderate_shock | 5155* | 2730* |
+| severe_shock | 5155* | 2730* |
 
 Coverage at the 15% stress:
 
 | Scenario | lltvBoost 75% | lltvBoost 85% |
 | --- | --- | --- |
-| COIN 2025-11-28 | 2499* | 2499* |
-| MSTR 2025-11-28 | 2500* | 2500* |
-| COIN 2026-01-16 | 2499* | 2499* |
-| META 2026-01-16 | 2499* | 2499* |
-| MSTR 2026-01-16 | 2499* | 2499* |
-| NVDA 2026-01-16 | 2499* | 2499* |
-| TSLA 2026-01-16 | 2500* | 2500* |
-| COIN 2026-01-30 | 2500* | 2500* |
-| META 2026-01-30 | 2499* | 2499* |
-| MSTR 2026-01-30 | 2499* | 2499* |
-| NVDA 2026-01-30 | 2499* | 2499* |
-| TSLA 2026-01-30 | 2499* | 2499* |
-| COIN 2026-02-06 | 2499* | 2499* |
-| MSTR 2026-02-06 | 2500* | 2500* |
-| COIN 2026-03-06 | 2499* | 2499* |
-| MSTR 2026-03-06 | 2500* | 2500* |
-| COIN 2026-04-17 | 2499* | 2499* |
-| MSTR 2026-04-17 | 2499* | 2499* |
-| COIN 2026-05-15 | 2499* | 2499* |
-| MSTR 2026-05-15 | 2499* | 2499* |
-| COIN 2026-05-29 | 2500* | 2500* |
-| MSTR 2026-05-29 | 2499* | 2499* |
-| MSTR 2026-07-02 | 2499* | 2499* |
-| COIN 2026-11-06 | 2499* | 2499* |
-| MSTR 2026-11-06 | 2499* | 2499* |
-| NVDA 2026-11-06 | 2499* | 2499* |
-| COIN 2026-11-13 | 2499* | 2499* |
-| MSTR 2026-11-13 | 2499* | 2499* |
-| NVDA 2026-11-13 | 2499* | 2499* |
-| COIN 2026-11-20 | 2499* | 2499* |
-| MSTR 2026-11-20 | 2499* | 2499* |
-| moderate_shock | 2500* | 2500* |
-| severe_shock | 2500* | 2500* |
+| COIN 2025-11-28 | 4047* | 2591* |
+| MSTR 2025-11-28 | 4047* | 2591* |
+| COIN 2026-01-16 | 4047* | 2591* |
+| META 2026-01-16 | 4047* | 2591* |
+| MSTR 2026-01-16 | 4047* | 2591* |
+| NVDA 2026-01-16 | 4047* | 2591* |
+| TSLA 2026-01-16 | 4047* | 2591* |
+| COIN 2026-01-30 | 4047* | 2591* |
+| META 2026-01-30 | 4047* | 2591* |
+| MSTR 2026-01-30 | 4047* | 2591* |
+| NVDA 2026-01-30 | 4047* | 2591* |
+| TSLA 2026-01-30 | 4047* | 2591* |
+| COIN 2026-02-06 | 4047* | 2591* |
+| MSTR 2026-02-06 | 4047* | 2591* |
+| COIN 2026-03-06 | 4047* | 2591* |
+| MSTR 2026-03-06 | 4047* | 2591* |
+| COIN 2026-04-17 | 4073* | 2596* |
+| MSTR 2026-04-17 | 4037* | 2589* |
+| COIN 2026-05-15 | 4035* | 2589* |
+| MSTR 2026-05-15 | 4056* | 2593* |
+| COIN 2026-05-29 | 4061* | 2593* |
+| MSTR 2026-05-29 | 4039* | 2589* |
+| MSTR 2026-07-02 | 4015* | 2585* |
+| COIN 2026-11-06 | 4043* | 2590* |
+| MSTR 2026-11-06 | 4058* | 2593* |
+| NVDA 2026-11-06 | 4062* | 2594* |
+| COIN 2026-11-13 | 4067* | 2594* |
+| MSTR 2026-11-13 | 4057* | 2593* |
+| NVDA 2026-11-13 | 4042* | 2590* |
+| COIN 2026-11-20 | 4058* | 2593* |
+| MSTR 2026-11-20 | 4088* | 2598* |
+| moderate_shock | 4047* | 2591* |
+| severe_shock | 4047* | 2591* |
 
 Residual risk of existing boost positions (FR-COV-09): the gate limits new risk only, so on the scenarios where coverage fell below the minimum the positions opened while coverage was valid stay at their boost LTV. The first three result columns replay D on that uncapped boost book with the liquidation threshold lltvBoost (the 300 bp reference discount); the last three show D+coverage on the same scenarios, where the book was cut to lltvBase. Bad debt in USD, unresolved exposure in USD-h, worst LTV at the open in bp (the highest among unresolved positions). One row per stress level.
 
@@ -291,6 +291,13 @@ Rows: lltvBoost above lltvBase. Columns: the stress level of D+coverage's covera
 | --- | --- | --- |
 | 75% | not achievable | not achievable |
 | 85% | not achievable | not achievable |
+
+Sensitivity, worst case (cap at its D-106 maximum): the lowest swept capacity at which the coverage gate opens in every scenario (coverage only, facility outcomes not re-run), with the stress sale sized at the benchmark's discount cap of 1000 bp (backtest.stress_discount_cap_bp, D-135, clipped by D-106) and at the market's cap at its D-106 maximum, the old assumption.
+
+| lltvBoost (gate only) | calibrated, benchmark cap | calibrated, worst case (cap at its D-106 maximum) | 15%, benchmark cap | 15%, worst case (cap at its D-106 maximum) |
+| --- | --- | --- | --- | --- |
+| 75% | none | none | none | none |
+| 85% | none | none | none | none |
 
 Share of scenarios in which the gate opened (coverage at or above the minimum at the window start), per capacity level, stress level and lltvBoost:
 
@@ -316,9 +323,34 @@ Why each cell qualifies or not, per discount (gate = the coverage gate did not o
 
 ### Analytic vs simulated required capacity
 
-Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the venue discount cap of that lltvBoost (10000 - (lltvBoost - 500 bp) - 1 bp at most). Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). Both agree to within the rounding of the book.
+Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - 1000 bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = 1000 bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - 500 bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to required_capacity.csv (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series agree because both are computed on the same bucketed book (the stress sale of each bucket is the same formula, rounded up per position and per bucket), so a difference can only come from that rounding; the comparison checks the integration of the formula over the book, not an independent model of it.
 
 | LLTV | Stress | Asset | Stress drop (bp) | Analytic required capacity (bp) | Simulated required capacity (bp) | Difference (bp) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 75% | calibrated | TSLA | 1324 | 4850 | 4850 | 0 |
+| 75% | calibrated | NVDA | 2006 | 8332 | 8337 | 5 |
+| 75% | calibrated | META | 1713 | 7185 | 7185 | 0 |
+| 75% | calibrated | COIN | 1653 | 6932 | 6951 | 19 |
+| 75% | calibrated | MSTR | 2207 | 8985 | 9016 | 31 |
+| 75% | 15% | TSLA | 1500 | 6177 | 6177 | 0 |
+| 75% | 15% | NVDA | 1500 | 6177 | 6185 | 8 |
+| 75% | 15% | META | 1500 | 6177 | 6177 | 0 |
+| 75% | 15% | COIN | 1500 | 6177 | 6196 | 19 |
+| 75% | 15% | MSTR | 1500 | 6177 | 6226 | 49 |
+| 85% | calibrated | TSLA | 1324 | 9155 | 9155 | 0 |
+| 85% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
+| 85% | calibrated | META | 1713 | 10000 | 10000 | 0 |
+| 85% | calibrated | COIN | 1653 | 9971 | 9979 | 8 |
+| 85% | calibrated | MSTR | 2207 | 10000 | 10000 | 0 |
+| 85% | 15% | TSLA | 1500 | 9648 | 9648 | 0 |
+| 85% | 15% | NVDA | 1500 | 9648 | 9651 | 3 |
+| 85% | 15% | META | 1500 | 9648 | 9648 | 0 |
+| 85% | 15% | COIN | 1500 | 9648 | 9656 | 8 |
+| 85% | 15% | MSTR | 1500 | 9648 | 9669 | 21 |
+
+Sensitivity, worst case (cap at its D-106 maximum): the same series with the stress sale sized at the market's discount cap at its D-106 maximum (10000 - (lltvBoost - 500 bp) - 1 bp, the old assumption: the denominator 1 - T/(1-d) is then close to zero and every breached position counts as a full sale). It is not written to the CSV.
+
+| LLTV (worst case) | Stress | Asset | Stress drop (bp) | Analytic required capacity, worst case (cap at its D-106 maximum) (bp) | Simulated required capacity, worst case (cap at its D-106 maximum) (bp) | Difference (bp) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 75% | calibrated | TSLA | 1324 | 8000 | 8000 | 0 |
 | 75% | calibrated | NVDA | 2006 | 10000 | 10000 | 0 |
@@ -362,9 +394,11 @@ For a position at LTV L (debt over collateral value before the drop) in a market
 A worked example you can check by hand: L = 80% (a position at its LLTV), T = 75%, x = 15%. After the drop the LTV is 80% / 85% = 94.1176% of the new value: above the LLTV, below 100%, so the position is liquidated. The numerator is L - T(1-x) = 80% - 75% x 85% = 16.2500% of the pre-drop value.
 
 - At d = 500 bp (5%, the highest discount of the full grid): 1 - T/(1-d) = 1 - 75% / 95% = 21.0526%, so proceeds = 77.1875% of the pre-drop value (below the debt of 80%, so the cap does not bind) and the quantity share = 77.1875% / (95% x 85%) = 95.5883% of the collateral.
-- At the venue discount cap the benchmark uses for this market, d = 2499 bp (10000 - (8000 - 500) - 1): 1 - d - T = 1 bp, so restoring the position to T would take more than all of its collateral. It sells 100% of the collateral and the proceeds are (1-x)(1-d) = 85% x 75.01% = 63.7585% of the pre-drop value, 16.2415% short of the debt.
+- At the benchmark's discount cap (backtest.stress_discount_cap_bp, D-135, clipped by D-106), d = 1000 bp: the 1 - d line is 90%. After the drop the position's LTV is 80% / 85% = 94.1176%, at or above the line, so a fill cannot improve its health and it sells its full collateral: 100% of the collateral, proceeds (1-x)(1-d) = 85% x 90% = 76.5000% of the pre-drop value, 3.5000% short of the debt of 80%.
+- A position at L = 70%, same x and T, at d = 1000 bp: L / (1-x) = 82.3529% is above the LLTV and below the 90% line, so it is liquidated and sells 49.0197% of its collateral. Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the rest sell this share.
+- Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the report's sensitivity at worst case (cap at its D-106 maximum) sizes the same sale at the D-106 maximum of the cap, where nearly every breached position is on that side.
 
-What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 10000 bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 10000) = 5000 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 10000 bp at this stress).
+What this means for coverage: at the 15% stress a book at lltvBoost 85% needs 9648 bp of its collateral sold (analytic series above), nearly the whole collateral, because each breached position sells most of its collateral and deeply breached ones all of it. Coverage is committed capacity over that sale, so a capacity of 50% (5000 bp) covers floor(5000 x 10000 / 9648) = 5182 bp, below the 10000 bp minimum: the gate stays shut at 50% and below, and opens only once the capacity reaches the required capacity (about 9648 bp at this stress).
 
 ## Comparison
 
@@ -5262,7 +5296,7 @@ No comparison with Chainlink can be made: no Chainlink 24/7 data was collected, 
 - The COIN and MSTR order books are thin: the COIN book fills only about 60% of a $250k sale and about 15% of $1M, and the MSTR book fills the whole $1M sale only at about 12% impact, so baselines that sell into them walk away or lose heavily; read COIN and MSTR rows as the worst case of the exit depth.
 - The COIN and MSTR books were captured on 2026-11-27 at about 17:56 UTC, a different moment from the TSLA, NVDA and META snapshots (2026-11-26 evening UTC): that Friday is the half-day session after Thanksgiving, so its depth is not that of a normal session, and one snapshot per symbol stands for every closure of the run.
 - Weeknight perp paths use 4h candles for the older closures and 1h or 15m candles for recent ones; a 4h path leaves intra-night extremes uncovered, so the weeknight drawdowns, triggers and unresolved exposure are understated for those closures.
-- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15%!s(MISSING)ensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the market discount cap that the backtest driver sets (1 bp below 10000 - (lltvBoost - buffer), the largest the configuration allows, D-118), so coverage is a conservative lower bound close to capacity over the collateral of the liquidatable positions (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).
+- Coverage (FR-BL-13) is computed from the benchmark's own book at the window start at two stress drops, the asset's calibrated drop and the 15% sensitivity (D-130); the capacity is the committed share of the asset's total collateral with nothing reserved, and each position's stress sale uses the benchmark's discount cap, backtest.stress_discount_cap_bp = 1000 bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - buffer); the same coverage at the cap's D-106 maximum, the old assumption, is kept as the sensitivity "worst case (cap at its D-106 maximum)" (PROVISIONAL D-122). D+coverage cuts debts to lltvBase only when coverage is below the minimum; existing boost positions are never forced to de-risk (FR-COV-09), which is the residual risk of section 5. The required capacity of section 6 is the lowest capacity level at which the gate opened in every scenario and the three headline conditions held, with the lowest qualifying discount (PROVISIONAL D-122, D-130).
 - Highest LTV with zero bad debt is read at the closing price with the LTV rounded down; a bucket built at exactly its LLTV reads one basis point below it (5999 for a 6000 bp market) because the debt is rounded down and the token quantity is rounded up.
 - The book holds long collateral, so a Monday gap up is not adverse to it. USD amounts are shown truncated to cents and token amounts to four decimals.
 

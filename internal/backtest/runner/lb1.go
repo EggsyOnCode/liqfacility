@@ -11,9 +11,9 @@ import (
 )
 
 // MarketDiscountCapBP is the discount cap the backtest gives a market with liquidation LTV lltvBP (D-106, D-118): the
-// configured default, lowered to just below 10000 - (lltvBP - targetBufferBP) where the restore target leaves no room.
-// The coverage of FR-BL-13 uses the same cap, so the benchmark's coverage and its facility runs agree. A zero lltvBP
-// keeps the default.
+// given cap (the benchmark's backtest.stress_discount_cap_bp, 1000 bp, D-135; 10000 gives the D-106 maximum), lowered to just below 10000 - (lltvBP - targetBufferBP) where the restore target leaves no room.
+// The facility runs use the configured default; the coverage of FR-BL-13 uses the benchmark cap (D-135). A zero lltvBP
+// keeps the cap.
 func MarketDiscountCapBP(defaultCapBP, targetBufferBP, lltvBP int64) int64 {
 	limit := defaultCapBP
 	if room := bpDenominator - (lltvBP - targetBufferBP) - 1; lltvBP > 0 && room < limit {

@@ -68,6 +68,20 @@ func (b *bench) facKinds() []facKind {
 	}
 }
 
+// worstCaseLabel names the sensitivity at the old assumption (D-135): the stress sale sized at the market's discount cap at
+// its D-106 maximum.
+const worstCaseLabel = "worst case (cap at its D-106 maximum)"
+
+// stressCap is the discount cap of the stress sale at lltvBoost: backtest.stress_discount_cap_bp clipped by D-106 (D-135).
+func (b *bench) stressCap(boost int) int64 {
+	return runner.MarketDiscountCapBP(int64(b.cfg.Backtest.StressDiscountCapBP), int64(b.cfg.Liquidation.TargetBufferBP), int64(boost))
+}
+
+// worstCap is the cap at its D-106 maximum at lltvBoost.
+func (b *bench) worstCap(boost int) int64 {
+	return runner.MarketDiscountCapBP(10000, int64(b.cfg.Liquidation.TargetBufferBP), int64(boost))
+}
+
 // stressNames are the short names of the stress levels in the tables.
 func (b *bench) stressNames() []string {
 	return []string{"calibrated", pct(b.cfg.Coverage.StressDropBP)}
@@ -105,6 +119,10 @@ type boostRes struct {
 	// required is the simulated required capacity in bp (the stress sale of coverage.Compute over the total collateral) per
 	// stress level (D-130 (c)).
 	required [numStress]int64
+	// requiredWorst is the same with the cap at its D-106 maximum (D-135 sensitivity); covWorst the coverage at each capacity
+	// level, indexed [stress][capacity], under that cap.
+	requiredWorst [numStress]int64
+	covWorst      [][]covRes
 }
 
 // gridRes is the full grid of one scenario.
@@ -295,11 +313,15 @@ func (b *bench) computeCoverage(in baselines.Input, boost int, br *boostRes) err
 	if err != nil {
 		return err
 	}
-	cap, err := shared.NewBasisPoints(runner.MarketDiscountCapBP(int64(b.cfg.Liquidation.DefaultDiscountCapBP), int64(b.cfg.Liquidation.TargetBufferBP), int64(boost)))
+	cap, err := shared.NewBasisPoints(b.stressCap(boost))
 	if err != nil {
 		return err
 	}
-	br.cov = make([][]covRes, numStress)
+	worstCap, err := shared.NewBasisPoints(b.worstCap(boost))
+	if err != nil {
+		return err
+	}
+	br.cov, br.covWorst = make([][]covRes, numStress), make([][]covRes, numStress)
 	for st, dropBP := range drops {
 		drop, err := shared.NewBasisPoints(dropBP)
 		if err != nil {
@@ -309,7 +331,12 @@ func (b *bench) computeCoverage(in baselines.Input, boost int, br *boostRes) err
 		if br.required[st], err = baselines.RequiredCapacityBP(in, params); err != nil {
 			return fmt.Errorf("required capacity of %s at lltvBoost %d: %w", in.Name, boost, err)
 		}
-		br.cov[st] = make([]covRes, len(bt.CapacitySweepBP))
+		worst := params
+		worst.DiscountCapBP = worstCap
+		if br.requiredWorst[st], err = baselines.RequiredCapacityBP(in, worst); err != nil {
+			return fmt.Errorf("worst-case required capacity of %s at lltvBoost %d: %w", in.Name, boost, err)
+		}
+		br.cov[st], br.covWorst[st] = make([]covRes, len(bt.CapacitySweepBP)), make([]covRes, len(bt.CapacitySweepBP))
 		for c, share := range bt.CapacitySweepBP {
 			params.CapacityBP = int64(share)
 			res, err := baselines.CoverageOf(in, params)
@@ -317,6 +344,13 @@ func (b *bench) computeCoverage(in baselines.Input, boost int, br *boostRes) err
 				return fmt.Errorf("coverage of %s at lltvBoost %d, capacity %d: %w", in.Name, boost, share, err)
 			}
 			br.cov[st][c] = covRes{bp: res.CoverageBP, covered: res.CoverageBP >= int64(cov.MinRatioBP)}
+			wp := params
+			wp.DiscountCapBP = worstCap
+			wres, err := baselines.CoverageOf(in, wp)
+			if err != nil {
+				return fmt.Errorf("worst-case coverage of %s at lltvBoost %d, capacity %d: %w", in.Name, boost, share, err)
+			}
+			br.covWorst[st][c] = covRes{bp: wres.CoverageBP, covered: wres.CoverageBP >= int64(cov.MinRatioBP)}
 		}
 	}
 	return nil

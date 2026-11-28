@@ -317,6 +317,10 @@ type Backtest struct {
 	CalibratedStressMultiplierPermille int `yaml:"calibrated_stress_multiplier_permille"`
 	// CalibratedStressFloorBP floors the calibrated stress drop: default 500 (D-130).
 	CalibratedStressFloorBP int `yaml:"calibrated_stress_floor_bp"`
+	// StressDiscountCapBP is the discount cap of the benchmark's markets: default 1000 (D-135), clipped per market by D-106
+	// (below 10000 - (lltvBoost - liquidation.target_buffer_bp)). It sizes D+coverage's stress sale (FR-COV-02) and the
+	// analytic required capacity. The production liquidation.default_discount_cap_bp is unchanged.
+	StressDiscountCapBP int `yaml:"stress_discount_cap_bp"`
 }
 
 // LTVDistribution spreads replayed positions evenly across Buckets LTVs from
@@ -391,6 +395,7 @@ func Default() Config {
 
 			CalibratedStressMultiplierPermille: 1500,
 			CalibratedStressFloorBP:            500,
+			StressDiscountCapBP:                1000,
 			LTV: LTVDistribution{
 				StartBP:             5000,
 				EndBP:               0,

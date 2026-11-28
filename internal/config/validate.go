@@ -199,6 +199,7 @@ func (v *validator) validate(c Config) {
 	if c.Backtest.StressTopUpBP > c.Backtest.StressThresholdBP {
 		v.failf("backtest.stress_top_up_bp %d exceeds stress_threshold_bp %d", c.Backtest.StressTopUpBP, c.Backtest.StressThresholdBP)
 	}
+	v.bpRange("backtest.stress_discount_cap_bp", c.Backtest.StressDiscountCapBP, 1, 10000)
 	v.bpRange("backtest.baseline_b_participation_bp", c.Backtest.BaselineBParticipationBP, 1, 10000)
 	v.nonEmpty("backtest.positions_file", c.Backtest.PositionsFile)
 	v.sweeps(c.Backtest)

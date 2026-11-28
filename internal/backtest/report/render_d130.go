@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/EggsyOnCode/liqfacility/internal/backtest/baselines"
-	"github.com/EggsyOnCode/liqfacility/internal/backtest/runner"
 	"github.com/EggsyOnCode/liqfacility/internal/domain/shared"
 )
 
@@ -130,6 +129,7 @@ func (b *bench) requiredCapacity(d *doc, runs []*gridRes) {
 		d.row(row...)
 	}
 	d.blank()
+	b.gateSensitivity(d, runs)
 	if len(details) > 0 {
 		d.line("Figures of the qualifying cells (provider P&L in USD, aggregated over every scenario; borrower cost and A's bonus in bp):")
 		d.blank()
@@ -170,6 +170,56 @@ func (b *bench) requiredCapacity(d *doc, runs []*gridRes) {
 	d.blank()
 }
 
+// gateLevel is the lowest swept capacity level at which the coverage gate opened in every scenario (coverage only, no
+// facility outcome), with the benchmark cap or, worst, the cap at its D-106 maximum; "none" when no level qualifies.
+func (b *bench) gateLevel(runs []*gridRes, bi, st int, worst bool) string {
+	for ci, cp := range b.cfg.Backtest.CapacitySweepBP {
+		opened, scenarios := 0, 0
+		for _, g := range runs {
+			br := g.boosts[bi]
+			if len(br.d[ci]) == 0 || !br.d[ci][0].ok {
+				continue
+			}
+			scenarios++
+			cov := br.cov
+			if worst {
+				cov = br.covWorst
+			}
+			if cov[st][ci].covered {
+				opened++
+			}
+		}
+		if scenarios > 0 && opened == scenarios {
+			return capLabel(cp)
+		}
+	}
+	return "none"
+}
+
+// gateSensitivity shows the D-135 sensitivity of the required capacity table: the gate-only required capacity under the
+// benchmark cap and under the worst case (cap at its D-106 maximum).
+func (b *bench) gateSensitivity(d *doc, runs []*gridRes) {
+	bt := b.cfg.Backtest
+	d.line("Sensitivity, %s: the lowest swept capacity at which the coverage gate opens in every scenario (coverage only, facility outcomes not re-run), with the stress sale sized at the benchmark's discount cap of %d bp (backtest.stress_discount_cap_bp, D-135, clipped by D-106) and at the market's cap at its D-106 maximum, the old assumption.", worstCaseLabel, bt.StressDiscountCapBP)
+	d.blank()
+	head := []string{"lltvBoost (gate only)"}
+	for _, name := range b.stressNames() {
+		head = append(head, name+", benchmark cap", name+", "+worstCaseLabel)
+	}
+	d.header(head...)
+	for bi, v := range bt.LLTVBoostSweepBP {
+		if v <= bt.LLTVBaseBP {
+			continue
+		}
+		row := []string{pct(v)}
+		for st := range b.stressNames() {
+			row = append(row, b.gateLevel(runs, bi, st, false), b.gateLevel(runs, bi, st, true))
+		}
+		d.row(row...)
+	}
+	d.blank()
+}
+
 // ---- analytic vs simulated (D-130 (6), (c)) ----
 
 // seriesRow is one point of the chart-ready series: the analytic and the simulated required capacity of an asset at one
@@ -183,6 +233,8 @@ type seriesRow struct {
 	// simulatedBP is the maximum over the scenarios of the asset; hasSim is false when the asset has no scenario.
 	simulatedBP int64
 	hasSim      bool
+	// worstAnalyticBP and worstSimulatedBP are the same with the cap at its D-106 maximum (D-135 sensitivity).
+	worstAnalyticBP, worstSimulatedBP int64
 }
 
 func (r seriesRow) diff() int64 { return r.simulatedBP - r.analyticBP }
@@ -202,7 +254,7 @@ func (b *bench) seriesRows(runs []*gridRes) []seriesRow {
 		for _, p := range b.boostRuns[bi].Positions {
 			book[p.Asset] = append(book[p.Asset], baselines.BookBucket{Collateral: p.Collateral, LTVBP: p.LTV.Value()})
 		}
-		discount := runner.MarketDiscountCapBP(int64(b.cfg.Liquidation.DefaultDiscountCapBP), buffer, int64(boost))
+		discount, worstDiscount := b.stressCap(boost), b.worstCap(boost)
 		for st, name := range b.stressNames() {
 			for _, sym := range reportSymbols {
 				drops, err := b.stressDrops(sym)
@@ -216,11 +268,17 @@ func (b *bench) seriesRows(runs []*gridRes) []seriesRow {
 					b.fail(fmt.Errorf("analytic required capacity of %s at lltvBoost %d: %w", sym, boost, err))
 					return nil
 				}
+				row.worstAnalyticBP, err = baselines.AnalyticRequiredCapacityBP(book[sym], baselines.StressSaleParams{LLTVBP: int64(boost), BufferBP: buffer, DropBP: drops[st], DiscountBP: worstDiscount})
+				if err != nil {
+					b.fail(fmt.Errorf("worst-case analytic required capacity of %s at lltvBoost %d: %w", sym, boost, err))
+					return nil
+				}
 				for _, g := range runs {
 					if g.asset != sym {
 						continue
 					}
 					row.simulatedBP, row.hasSim = max(row.simulatedBP, g.boosts[bi].required[st]), true
+					row.worstSimulatedBP = max(row.worstSimulatedBP, g.boosts[bi].requiredWorst[st])
 				}
 				b.series = append(b.series, row)
 			}
@@ -238,8 +296,8 @@ func (b *bench) fail(err error) {
 func (b *bench) analyticSection(d *doc, runs []*gridRes) {
 	d.line(hAnalytic)
 	d.blank()
-	d.line("Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - %d bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the venue discount cap of that lltvBoost (10000 - (lltvBoost - %d bp) - 1 bp at most). Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to %s (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). Both agree to within the rounding of the book.",
-		b.cfg.Backtest.LLTVSweepSpreadBP, b.cfg.Liquidation.TargetBufferBP, requiredCapacityCSV)
+	d.line("Required capacity is the stress sale as a share of the asset's total collateral, in bp: the capacity at which coverage reaches 10000 bp. Analytic = the formula of the method section integrated over the stylized book (LTV spread evenly from lltvBoost - %d bp to lltvBoost, equal collateral per bucket) at the stress drop of the row and the discount cap of the benchmark's markets, backtest.stress_discount_cap_bp = %d bp (D-135), clipped by D-106 to below 10000 - (lltvBoost - %d bp) where the restore target leaves no room. Simulated = coverage.Compute on the actual positions at the window start, the maximum over the asset's scenarios in the run. Difference = simulated - analytic. The same series is written as chart-ready CSV to %s (columns lltv_bp, stress, asset, stress_drop_bp, analytic_bp, simulated_bp, difference_bp; an asset without a scenario has empty simulated and difference). The two series agree because both are computed on the same bucketed book (the stress sale of each bucket is the same formula, rounded up per position and per bucket), so a difference can only come from that rounding; the comparison checks the integration of the formula over the book, not an independent model of it.",
+		b.cfg.Backtest.LLTVSweepSpreadBP, b.cfg.Backtest.StressDiscountCapBP, b.cfg.Liquidation.TargetBufferBP, requiredCapacityCSV)
 	d.blank()
 	d.header("LLTV", "Stress", "Asset", "Stress drop (bp)", "Analytic required capacity (bp)", "Simulated required capacity (bp)", "Difference (bp)")
 	for _, r := range b.seriesRows(runs) {
@@ -248,6 +306,17 @@ func (b *bench) analyticSection(d *doc, runs []*gridRes) {
 			sim, diff = strconv.FormatInt(r.simulatedBP, 10), strconv.FormatInt(r.diff(), 10)
 		}
 		d.row(lltvLabel(r.lltvBP), r.stress, r.asset, strconv.FormatInt(r.dropBP, 10), strconv.FormatInt(r.analyticBP, 10), sim, diff)
+	}
+	d.blank()
+	d.line("Sensitivity, %s: the same series with the stress sale sized at the market's discount cap at its D-106 maximum (10000 - (lltvBoost - %d bp) - 1 bp, the old assumption: the denominator 1 - T/(1-d) is then close to zero and every breached position counts as a full sale). It is not written to the CSV.", worstCaseLabel, b.cfg.Liquidation.TargetBufferBP)
+	d.blank()
+	d.header("LLTV (worst case)", "Stress", "Asset", "Stress drop (bp)", "Analytic required capacity, "+worstCaseLabel+" (bp)", "Simulated required capacity, "+worstCaseLabel+" (bp)", "Difference (bp)")
+	for _, r := range b.seriesRows(runs) {
+		sim, diff := "n/a", "n/a"
+		if r.hasSim {
+			sim, diff = strconv.FormatInt(r.worstSimulatedBP, 10), strconv.FormatInt(r.worstSimulatedBP-r.worstAnalyticBP, 10)
+		}
+		d.row(lltvLabel(r.lltvBP), r.stress, r.asset, strconv.FormatInt(r.dropBP, 10), strconv.FormatInt(r.worstAnalyticBP, 10), sim, diff)
 	}
 	d.blank()
 }
@@ -315,7 +384,7 @@ func (b *bench) methodSection(d *doc, runs []*gridRes) {
 	params := func(disc int64) baselines.StressSaleParams {
 		return baselines.StressSaleParams{LLTVBP: lltv, BufferBP: buffer, DropBP: drop, DiscountBP: disc}
 	}
-	venue := runner.MarketDiscountCapBP(int64(b.cfg.Liquidation.DefaultDiscountCapBP), buffer, lltv)
+	venue := b.stressCap(lltv)
 	const maxDisc = exampleDiscountBP
 	low, err := baselines.StressSaleOf(lltv, params(maxDisc))
 	if err != nil {
@@ -335,12 +404,23 @@ func (b *bench) methodSection(d *doc, runs []*gridRes) {
 	d.line("- At d = %d bp (5%%, the highest discount of the full grid): 1 - T/(1-d) = 1 - %s / %s = %s, so proceeds = %s of the pre-drop value (below the debt of %s, so the cap does not bind) and the quantity share = %s / (%s x %s) = %s of the collateral.",
 		maxDisc, pct(int(target)), pct(int(shared.BasisPointsDenominator-maxDisc)), ppmPct((shared.BasisPointsDenominator-maxDisc-target)*1_000_000/(shared.BasisPointsDenominator-maxDisc)),
 		ppmPct(low.ProceedsPPM), pct(lltv), ppmPct(low.ProceedsPPM), pct(int(shared.BasisPointsDenominator-maxDisc)), pct(int(shared.BasisPointsDenominator-drop)), ppmPct(low.QuantityPPM))
+	line := int(shared.BasisPointsDenominator - venue)
 	if cap.Full {
-		d.line("- At the venue discount cap the benchmark uses for this market, d = %d bp (10000 - (%d - %d) - 1): 1 - d - T = %d bp, so restoring the position to T would take more than all of its collateral. It sells 100%% of the collateral and the proceeds are (1-x)(1-d) = %s x %s = %s of the pre-drop value, %s short of the debt.",
-			venue, lltv, buffer, shared.BasisPointsDenominator-venue-target, pct(int(shared.BasisPointsDenominator-drop)), pct(int(shared.BasisPointsDenominator-venue)), ppmPct(cap.ProceedsPPM), ppmPct(lltv*100-cap.ProceedsPPM))
+		d.line("- At the benchmark's discount cap (backtest.stress_discount_cap_bp, D-135, clipped by D-106), d = %d bp: the 1 - d line is %s. After the drop the position's LTV is %s / %s = %s, at or above the line, so a fill cannot improve its health and it sells its full collateral: 100%% of the collateral, proceeds (1-x)(1-d) = %s x %s = %s of the pre-drop value, %s short of the debt of %s.",
+			venue, pct(line), pct(lltv), pct(int(shared.BasisPointsDenominator-drop)), ppmPct(lltv*shared.BasisPointsDenominator*100/(shared.BasisPointsDenominator-drop)),
+			pct(int(shared.BasisPointsDenominator-drop)), pct(line), ppmPct(cap.ProceedsPPM), ppmPct(lltv*100-cap.ProceedsPPM), pct(lltv))
 	} else {
-		d.line("- At the venue discount cap the benchmark uses for this market, d = %d bp: the quantity share is %s of the collateral and the proceeds %s of the pre-drop value.", venue, ppmPct(cap.QuantityPPM), ppmPct(cap.ProceedsPPM))
+		d.line("- At the benchmark's discount cap (backtest.stress_discount_cap_bp, D-135, clipped by D-106), d = %d bp: the 1 - d line is %s; the quantity share is %s of the collateral and the proceeds %s of the pre-drop value.", venue, pct(line), ppmPct(cap.QuantityPPM), ppmPct(cap.ProceedsPPM))
 	}
+	const lowLTV = 7000
+	if lowSale, err := baselines.StressSaleOf(lowLTV, params(venue)); err != nil {
+		b.fail(err)
+		return
+	} else if !lowSale.Full {
+		d.line("- A position at L = %s, same x and T, at d = %d bp: L / (1-x) = %s is above the LLTV and below the %s line, so it is liquidated and sells %s of its collateral. Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the rest sell this share.",
+			pct(lowLTV), venue, ppmPct(lowLTV*shared.BasisPointsDenominator*100/(shared.BasisPointsDenominator-drop)), pct(line), ppmPct(lowSale.QuantityPPM))
+	}
+	d.line("- Positions whose post-drop LTV is at or above 1 - d sell their full collateral; the report's sensitivity at %s sizes the same sale at the D-106 maximum of the cap, where nearly every breached position is on that side.", worstCaseLabel)
 	d.blank()
 	b.coverageExplanation(d, runs)
 }
