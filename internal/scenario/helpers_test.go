@@ -12,10 +12,10 @@ import (
 	"github.com/EggsyOnCode/liqfacility/internal/scenario"
 )
 
-// scenarioFiles are the seven golden scenarios of srs 9.4, in order.
+// scenarioFiles are the seven golden scenarios of srs 9.4, in order, plus the D-140 holiday weekend.
 var scenarioFiles = []string{
 	"01_quiet_weekend", "02_moderate_shock", "03_severe_shock", "04_thin_auction",
-	"05_cures", "06_trading_halt", "07_stale_price",
+	"05_cures", "06_trading_halt", "07_stale_price", "08_holiday_weekend",
 }
 
 func repoRoot() string {
