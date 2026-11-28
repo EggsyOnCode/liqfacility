@@ -130,3 +130,7 @@ scripts/        gates (traceability, test integrity, nofloat), fork setup, data 
 ## How it was built
 
 Each requirement was built test first. A test author wrote failing tests named after the requirement ID (`TestFR_COV_07_...`). An implementer made them pass without touching the tests, and an independent verifier checked each step. Every test change after a red commit is a separate `red-fix:` commit, and `scripts/gates/test_integrity.sh` enforces this. Contract line coverage on `src` is 100% for `FacilityEscrow` and `PhaseOracle` and 99.4% for `RefVenue` (`make forge-cover`).
+
+## License
+
+The original code is MIT; vendored libraries, Go dependencies and the market data in `testdata/` keep their own terms. See [`LICENSES.md`](LICENSES.md).
