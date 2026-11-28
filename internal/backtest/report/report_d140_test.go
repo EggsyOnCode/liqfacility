@@ -45,7 +45,11 @@ func TestD140_RealClosureBadDebtStatementIsComputedAndConsistent(t *testing.T) {
 	if zero == not {
 		t.Fatalf("the summary must state exactly one outcome for the real closures, got zero=%v not=%v", zero, not)
 	}
-	real := section(t, section(t, doc, h3), "Real closures (weekends and weeknights):")
+	_, real, ok := strings.Cut(section(t, doc, h3), "Real closures (weekends and weeknights):")
+	if !ok {
+		t.Fatal("section 3 has no real-closure table")
+	}
+	real, _, _ = strings.Cut(real, "Synthetic shocks:")
 	allZero := true
 	for _, row := range table(real)[2:] {
 		for _, cell := range row[2:] {
