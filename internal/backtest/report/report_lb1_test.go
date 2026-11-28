@@ -19,7 +19,7 @@ import (
 const (
 	h1 = "## 1. Borrower cost per dollar repaid"
 	h2 = "## 2. Unresolved exposure and worst LTV at the open"
-	h3 = "## 3. Highest LLTV with zero bad debt"
+	h3 = "## 3. Bad debt"
 	h4 = "## 4. Provider P&L after hedging"
 	h5 = "## 5. Coverage and residual risk"
 	h6 = "## 6. Summary: headline result"
@@ -123,24 +123,32 @@ func TestFR_BL_15_Section2ShowsUnresolvedExposureAndTheWorstLTVAtTheOpen(t *test
 	}
 }
 
-// FR-BL-15 (3): one column per capacity level of the grid, one row per strategy.
-func TestFR_BL_15_Section3HasACapacityColumnPerLevelAndARowPerStrategy(t *testing.T) {
+// FR-BL-15 (3), D-140: the "highest LLTV with zero bad debt" table was removed because it saturates; section 3 shows the bad
+// debt itself, one column per swept lltvBoost, one row per strategy, for the real closures and the synthetic shocks.
+func TestFR_BL_15_Section3ShowsBadDebtPerLLTVAndStrategy(t *testing.T) {
 	sec := section(t, md(t), h3)
-	mustContain(t, sec, "zero over every scenario")
+	mustContain(t, sec, "removed per D-140", "Real closures (weekends and weeknights):", "Synthetic shocks:")
+	for _, row := range table(sec) {
+		for _, cell := range row {
+			if strings.HasPrefix(cell, "Capacity ") {
+				t.Errorf("section 3 still has a per-capacity column %q (the highest-LLTV table was removed)", cell)
+			}
+		}
+	}
 	rows := table(sec)
 	if len(rows) == 0 {
 		t.Fatal("no table in section 3")
 	}
-	for _, c := range report.ReducedBacktest().CapacitySweepBP {
-		want := fmt.Sprintf("%d%%", c/100)
+	for _, b := range report.ReducedBacktest().LLTVBoostSweepBP {
+		want := fmt.Sprintf("lltvBoost %d%%", b/100)
 		found := false
 		for _, cell := range rows[0] {
-			if cell == "Capacity "+want || cell == want {
+			if cell == want {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("header %v has no column for capacity %s", rows[0], want)
+			t.Errorf("header %v has no column %q", rows[0], want)
 		}
 	}
 	for _, label := range sevenLabels {
